@@ -379,10 +379,15 @@ import urllib.parse as _urlparse
 # only as a coarse top-need bias label.
 LLM_DATA_NOTE = (
     "minimised structure text is sent to the configured "
-    "provider: task text, typed propositions, constraints, "
-    "association words, correction assertion/superseded "
-    "text and a coarse feelings-bias label; memory ids, "
-    "confidence values and keys are not sent")
+    "provider: task text, typed propositions, goal, "
+    "mechanism kinds needed, constraints, association "
+    "words with provenance tiers, correction "
+    "assertion/superseded text, JagMind idea skeletons, "
+    "abstention_reason and a coarse feelings-bias label; "
+    "the critic call also sends candidate mechanism, "
+    "evidence-link ids and falsifier text plus "
+    "constraints; memory ids, confidence values and "
+    "keys are not sent")
 
 _LLM_PROVIDERS = {
     "groq": {"base_url": "https://api.groq.com/openai/v1",
@@ -437,13 +442,41 @@ def _llm_forget_memory():
         _llm_calls.clear()
 
 
-def _llm_base_ok(base):
-    """Provider base URL must be https on a public host:
-    no plaintext key, no loopback/private/link-local/
-    reserved IP, no localhost/.local/.internal, no
-    embedded credentials. Env is owner-trusted, but a
-    mistyped or compromised env must not exfiltrate the
-    key to an internal address (Mahnoor audit)."""
+_LLM_PROVIDER_HOSTS = {
+    "groq": {"api.groq.com"},
+    "cloudflare": {"api.cloudflare.com"},
+    "openrouter": {"openrouter.ai"},
+    "gemini": {"generativelanguage.googleapis.com"},
+    "cerebras": {"api.cerebras.ai"},
+    "together": {"api.together.ai"},
+    "huggingface": {"router.huggingface.co"},
+}
+
+
+def _llm_canonical_ip(host):
+    """IP for any numeric host encoding (dotted, short,
+    octal, decimal, hex -- inet_aton forms), else None."""
+    import re as _re_ip
+    import socket as _socket_ip
+    if not _re_ip.fullmatch(r"[0-9a-fA-FxX.]+", host):
+        return None
+    if not any(ch.isdigit() for ch in host):
+        return None
+    try:
+        packed = _socket_ip.inet_aton(host)
+    except Exception:
+        return _ipaddress.ip_address("0.0.0.0")
+    return _ipaddress.ip_address(packed)
+
+
+def _llm_base_ok(base, provider=None):
+    """Provider base URL: https, no embedded credentials,
+    host on the provider allowlist. Alternate IP encodings
+    (0177.0.0.1, 2130706433, 0x7f000001, 127.1, CGNAT)
+    canonicalise and are blocked; a custom host needs the
+    explicit owner flag JAGMIND_LLM_ALLOW_CUSTOM_HOST=1
+    and still must be a public global address/hostname
+    (Mahnoor re-audit SSRF)."""
     try:
         u = _urlparse.urlparse(str(base or ""))
     except Exception:
@@ -452,17 +485,25 @@ def _llm_base_ok(base):
         return False
     if u.username or u.password:
         return False
-    host = u.hostname.lower()
+    host = u.hostname.lower().rstrip(".")
     if host in ("localhost",) or host.endswith(
-            (".local", ".internal", ".lan")):
+            (".local", ".internal", ".lan", ".home",
+             ".corp", ".intranet")):
         return False
+    ip = None
     try:
         ip = _ipaddress.ip_address(host)
     except ValueError:
-        return True  # ordinary public hostname
-    return not (ip.is_private or ip.is_loopback
-                or ip.is_link_local or ip.is_reserved
-                or ip.is_multicast or ip.is_unspecified)
+        ip = _llm_canonical_ip(host)
+    if ip is not None:
+        return bool(ip.is_global)
+    allowed = _LLM_PROVIDER_HOSTS.get(provider or "")
+    if allowed is not None:
+        return host in allowed
+    if _os.environ.get(
+            "JAGMIND_LLM_ALLOW_CUSTOM_HOST") != "1":
+        return False
+    return "." in host and not host.endswith(".invalid")
 
 
 def _llm_slot(prefix):
@@ -483,7 +524,7 @@ def _llm_slot(prefix):
         missing.append(prefix + "MODEL")
     if not base:
         missing.append(prefix + "BASE_URL")
-    elif not _llm_base_ok(base):
+    elif not _llm_base_ok(base, provider):
         missing.append(prefix + "BASE_URL"
                        "(https public host only)")
     return {"provider": provider or "custom", "model": model,

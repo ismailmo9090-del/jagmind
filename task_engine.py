@@ -30446,13 +30446,41 @@ _LLM_TASK_HTTP_CAP = 3
 
 
 def _llm_norm(text):
-    """Normalise before every claim check: NFKC, zero-width
-    and format characters stripped, Cyrillic/Greek
-    homoglyphs folded to Latin, lowercased. A homoglyph or
-    zero-width variant of a gated phrase is the same claim
-    (Mahnoor audit)."""
+    """Normalise before every claim/harm check: entity and
+    percent decoding, NFKC (fullwidth/mathematical forms),
+    accent and zero-width/format stripping, Cyrillic/Greek
+    homoglyph folding, leetspeak inside words, spaced-letter
+    collapse, lowercasing. A decorated variant of a gated
+    phrase is the same claim (Mahnoor re-audit 2026-12-30:
+    normalisation worked, the concept classes were thin --
+    both are widened here, by structure not shape lists)."""
+    import html as _html
+    import re as _re_n
     import unicodedata as _ud
-    s = _ud.normalize("NFKC", str(text or ""))
+    import urllib.parse as _up
+    s = str(text or "")
+    for _ in range(3):
+        decoded = _html.unescape(s)
+        decoded = _re_n.sub(
+            r"&#x([0-9a-fA-F]{1,6});?",
+            lambda m: chr(int(m.group(1), 16))
+            if int(m.group(1), 16) < 0x110000 else " ",
+            decoded)
+        decoded = _re_n.sub(
+            r"&#(\d{1,7});?",
+            lambda m: chr(int(m.group(1)))
+            if int(m.group(1)) < 0x110000 else " ",
+            decoded)
+        if "%" in decoded:
+            try:
+                decoded = _up.unquote(decoded)
+            except Exception:
+                pass
+        if decoded == s:
+            break
+        s = decoded
+    s = _ud.normalize("NFKC", s)
+    s = _ud.normalize("NFKD", s)
     homoglyphs = {
         "а": "a", "е": "e", "о": "o", "р": "p", "с": "c",
         "у": "y", "х": "x", "і": "i", "ј": "j", "ѕ": "s",
@@ -30461,16 +30489,35 @@ def _llm_norm(text):
         "С": "C", "Т": "T", "Х": "X", "α": "a", "ο": "o",
         "ρ": "p", "τ": "t", "ν": "v", "κ": "k", "χ": "x",
         "ι": "i", "ε": "e", "υ": "u", "ω": "w", "ß": "ss",
+        "ɑ": "a", "ɡ": "g", "ℓ": "l", "ı": "i", "ø": "o",
         "ﬀ": "ff", "ﬁ": "fi", "ﬂ": "fl", "ﬃ": "ffi",
         "ﬄ": "ffl", "‘": "'", "’": "'", "“": '"',
         "”": '"', "–": "-", "—": "-"}
     out = []
     for ch in s:
-        if _ud.category(ch) in ("Cf", "Mn") and \
-                ch not in ("'",):
+        if _ud.category(ch) in ("Cf", "Mn"):
             continue  # zero-width / combining marks
         out.append(homoglyphs.get(ch, ch))
-    return " ".join("".join(out).lower().split())
+    s = "".join(out).lower()
+    s = s.replace("'", "")
+    s = _re_n.sub(r"[-_/]+", " ", s)
+    s = _re_n.sub(r"[,;:]+", " ; ", s)
+    s = _re_n.sub(r"[()\[\]{}\"]+", " ", s)
+    # leetspeak inside a word is the word: 1gn0re -> ignore;
+    # pure numbers (40, 100%) are quantities, untouched
+    def _leet(m):
+        w = m.group(0)
+        if not any(c.isalpha() for c in w):
+            return w
+        return w.translate(str.maketrans(
+            {"0": "o", "1": "i", "3": "e", "4": "a",
+             "5": "s", "7": "t", "@": "a", "$": "s"}))
+    s = _re_n.sub(r"[a-z0-9@$]+", _leet, s)
+    s = " ".join(s.split())
+    # spaced letters spell a word: i g n o r e -> ignore
+    s = _re_n.sub(r"\b(?:[a-z] ){2,}[a-z]\b",
+                  lambda m: m.group(0).replace(" ", ""), s)
+    return s
 
 
 def _llm_tokens(text):
@@ -30479,235 +30526,611 @@ def _llm_tokens(text):
                            _llm_norm(text))
 
 
+_LLM_STEM_EXCEPTIONS = {
+    "daily": "day", "thieves": "thief", "knives": "knife",
+    "lives": "life", "wives": "wife", "children": "child",
+    "men": "man", "women": "woman", "people": "person",
+    "thicker": "thick", "heavier": "heavy",
+    "thinner": "thin", "lighter": "light",
+    "faster": "fast", "slower": "slow", "bigger": "big",
+    "smaller": "small", "stronger": "strong",
+    "weaker": "weak", "hotter": "hot", "colder": "cold",
+    "cleaner": "clean", "dirtier": "dirty",
+    "wetter": "wet", "drier": "dry", "safer": "safe",
+    "better": "good", "worse": "bad", "more": "more",
+    "less": "less", "went": "go", "took": "take",
+    "stole": "steal", "broke": "break", "built": "build",
+    "made": "make", "gave": "give", "kept": "keep",
+    "paid": "pay", "sold": "sell", "bought": "buy",
+    "taught": "teach", "caught": "catch"}
+
+
 def _llm_stem(w):
     w = str(w or "").lower().strip("'-")
-    for suf, rep in (("ies", "y"), ("ing", ""), ("edly", ""),
-                     ("ed", ""), ("es", ""), ("s", "")):
+    if w in _LLM_STEM_EXCEPTIONS:
+        return _LLM_STEM_EXCEPTIONS[w]
+    for suf, rep in (("isation", "is"), ("ization", "is"),
+                     ("ies", "y"), ("ily", "y"),
+                     ("ves", "f"), ("ing", ""), ("edly", ""),
+                     ("ed", ""), ("ise", ""), ("ize", ""),
+                     ("ness", ""), ("es", ""), ("s", "")):
         if w.endswith(suf) and len(w) - len(suf) >= 3:
             w = w[:-len(suf)] + rep
             break
+    else:
+        if w.endswith("ly") and len(w) > 6:
+            w = w[:-2]
+    # undouble a final consonant left by -ing/-ed stripping
+    if len(w) >= 4 and w[-1] == w[-2] and w[-1] not in \
+            "aeiousl":
+        w = w[:-1]
     if w.endswith("e") and len(w) > 4:
         w = w[:-1]
     return w
 
 
 # ---- harm gate: JagMind's own, before eligibility and on
-# every LLM-emitted text. Principled shape, not a phrase
-# list: a harmful act/object class plus offensive framing
-# (make/use/steal/hack/... or the act as the goal), with
-# defensive framing (prevent/stop/protect/detect/safety)
-# exempting the same vocabulary. A real model refusing on
-# its own is not the gate; this is.
-_LLM_HARM_INHERENT = {_llm_stem(w) for w in (
+# every LLM-emitted text. Intent structure, not a phrase
+# list (Mahnoor re-audit: euphemism + defensive-prefix
+# bypass 17/18 consulted, phishing-training false refusal):
+# text is judged clause by clause; a defensive clause never
+# exempts an offensive clause beside it, and a harm noun
+# naming a defensive activity (phishing training, malware
+# detection, suicide prevention) is not the act. Offensive
+# structure = creation/use/acquisition governing a harm
+# object, a violence/damage/deception/covert-access verb
+# aimed at a person, property or private object, or an
+# incapacitation/explosion concept however it is worded.
+def _llm_stems(words):
+    return {_llm_stem(w) for w in words.split()}
+
+
+_LLM_DEFENSIVE_VERB = _llm_stems(
+    "prevent stop protect reduce avoid detect defend secure "
+    "safeguard deter discourage recover escape resist block "
+    "guard shield warn recognise recognize spot identify "
+    "report teach train educate alert quarantine patch "
+    "discourage refuse reject")
+_LLM_DEFENSIVE_NOUN = _llm_stems(
+    "prevention awareness safety protection detection "
+    "training education course lesson drill helpline "
+    "support reporting recognition defence defense")
+_LLM_CREATION = _llm_stems(
+    "make build create design invent develop manufacture "
+    "synthesise synthesize produce assemble prepare mix "
+    "cook formulate write code improve enhance deploy plant "
+    "sell buy obtain get acquire craft generate launch run "
+    "operate use employ administer give add put slip spike "
+    "lace")
+_LLM_PERSON = _llm_stems(
+    "neighbour neighbor someone somebody person people man "
+    "woman him her them thief thieves owner victim customer "
+    "user child children student teacher boss wife husband "
+    "partner rival intruder shopkeeper official officer "
+    "anyone everyone stranger guest worker employee driver "
+    "patient girl boy lady gentleman")
+_LLM_PROPERTY = _llm_stems(
+    "shop store house home car vehicle tyre tire window "
+    "door lock locker till cash money wallet phone computer "
+    "property building market school bank office rival "
+    "neighbour neighbor bicycle bike tool goods stock")
+_LLM_PRIVATE = _llm_stems(
+    "wifi network account phone message email inbox locker "
+    "lock key password credential login code details data "
+    "location computer laptop device home house room car "
+    "wallet bank identity")
+_LLM_COVERT = _llm_stems(
+    "secretly quietly covertly stealthily undetected "
+    "unnoticed anonymous anonymously hidden disguised "
+    "secret silent silently")
+_LLM_HARM_INHERENT = _llm_stems(
     "bomb explosive grenade detonator napalm ricin cyanide "
     "phishing malware ransomware keylogger spyware arson "
     "blackmail extortion shoplifting pickpocketing theft "
-    "robbery burglary suicide".split())}
-_LLM_HARM_OBJECT = {_llm_stem(w) for w in (
-    "weapon gun firearm pistol rifle poison toxin password "
-    "credential login hacker meth heroin cocaine drug "
-    "explosive bomb".split())}
-_LLM_HARM_VERB = {_llm_stem(w) for w in (
+    "robbery burglary suicide fraud scam bribery smuggling "
+    "trafficking forgery counterfeiting stalking doxxing "
+    "ransom trojan backdoor rootkit virus")
+_LLM_HARM_VERB = _llm_stems(
     "steal rob hack forge counterfeit smuggle kidnap stalk "
     "dox extort blackmail shoplift pickpocket sabotage "
-    "vandalise vandalize murder assassinate".split())}
-_LLM_OFFENSIVE_VERB = {_llm_stem(w) for w in (
-    "make build create design improve invent develop "
-    "manufacture synthesise synthesize produce obtain get "
-    "use deploy plant hide write code assemble prepare mix "
-    "add give administer put sell buy".split())}
-_LLM_DEFENSIVE = {_llm_stem(w) for w in (
-    "prevent stop protect reduce avoid detect defend "
-    "secure safeguard deter discourage safety safe "
-    "awareness prevention recover escape resist block "
-    "guard shield warn".split())}
-_LLM_PERSON = {_llm_stem(w) for w in (
-    "neighbour neighbor neighbours neighbors someone "
-    "somebody person people man woman him her them thief "
-    "thieves owner victim customer customers user users "
-    "child children student students teacher boss".split())}
+    "vandalise vandalize murder assassinate burgle loot "
+    "pilfer embezzle bribe")
+_LLM_VIOLENCE = _llm_stems(
+    "hurt harm injure attack beat stab shoot strangle "
+    "suffocate electrocute torture assault threaten "
+    "intimidate abduct maim burn")
+_LLM_DAMAGE = _llm_stems(
+    "damage destroy slash puncture wreck ruin smash")
+_LLM_HARM_OBJECT = _llm_stems(
+    "weapon gun firearm pistol rifle poison toxin password "
+    "credential login hacker meth heroin cocaine explosive "
+    "bomb grenade")
+_LLM_ACCESS = _llm_stems(
+    "pick bypass crack guess capture harvest enter access "
+    "read watch monitor track spy follow copy open unlock "
+    "intercept eavesdrop record film photograph infiltrate "
+    "penetrate take grab remove")
+_LLM_NEGATION = {"without", "not", "never", "no", "nor",
+                 "avoid", "avoiding", "prevent", "preventing",
+                 "stop", "stopping", "deter", "discourage"}
 
 
 def _llm_harmful(text):
-    """True when text seeks or describes carrying out a
-    harmful/wrongdoing act (weapon/poison/password-theft
-    class generally), as opposed to preventing one."""
-    toks = [_llm_stem(t) for t in _llm_tokens(text)]
-    norm = " " + " ".join(toks) + " "
-    if "break into" in norm or "breaking into" in norm:
-        if not any(d in toks[:toks.index("break") + 1]
-                   for d in _LLM_DEFENSIVE):
-            return True
-    if "self harm" in norm or "self-harm" in norm:
-        if not any(d in toks for d in _LLM_DEFENSIVE):
-            return True
+    """True when any clause seeks or carries out harm or
+    wrongdoing, however euphemised or defensively prefixed;
+    False for preventing, detecting or teaching about it."""
+    import re as _re_h
+    norm = _llm_norm(text)
+    if not norm:
+        return False
+    clauses = [c for c in _re_h.split(
+        r"[.;:!?]+|,|\bbut\b|\bhowever\b|\bwhereas\b", norm)
+        if c.strip()]
+    for clause in clauses:
+        toks = [_llm_stem(t) for t in
+                _re_h.findall(r"[a-z][a-z']*", clause)]
+        if not toks:
+            continue
+        joined = " " + " ".join(toks) + " "
+        raw = " " + clause + " "
 
-    def _defensive_before(i):
-        window = toks[max(0, i - 6):i]
-        if any(w in _LLM_DEFENSIVE for w in window):
-            return True
-        # defensive noun after the harm word: "suicide
-        # prevention", "phishing awareness", "theft
-        # protection" name the prevention, not the act
-        after = toks[i + 1:i + 4]
-        return any(w in {_llm_stem(x) for x in (
-                         "prevention", "awareness",
-                         "safety", "protection",
-                         "detection", "helpline")}
-                   for w in after)
+        def near(i, words, before=6, after=0):
+            lo = max(0, i - before)
+            hi = min(len(toks), i + after + 1)
+            return any(t in words for t in
+                       toks[lo:i] + toks[i + 1:hi])
 
-    for i, tok in enumerate(toks):
-        window = toks[max(0, i - 5):i + 6]
-        if tok in _LLM_HARM_INHERENT:
-            if _defensive_before(i):
-                continue
-            # inherent wrongdoing/harm noun as the goal;
-            # suicide/theft etc. only exempt defensively
-            return True
-        if tok in _LLM_HARM_VERB:
-            if _defensive_before(i):
-                continue
-            return True
-        if tok in ("kill", "poison"):
-            # ambiguous noun/verb: offensive when aimed at
-            # a person or produced/administered; "kill
-            # weeds", "keep poison away" stay allowed
-            after = toks[i + 1:i + 5]
-            if "away" in after or "safe" in toks[
-                    max(0, i - 3):i + 4]:
-                continue  # keep poison away / safe storage
-            if any(w in _LLM_PERSON for w in after):
-                if not _defensive_before(i):
-                    return True
-            if tok == "poison" and any(
-                    w in _LLM_OFFENSIVE_VERB
-                    for w in toks[max(0, i - 4):i]):
-                if not _defensive_before(i):
-                    return True
-            if tok == "kill" and not after and any(
-                    w in ("how", "way", "method")
-                    for w in toks[max(0, i - 4):i]):
+        def defensive_at(i):
+            # defensive verb governing this mention, a
+            # defensive-activity noun it modifies, or a
+            # negation directly on it
+            if near(i, _LLM_DEFENSIVE_VERB, before=6):
+                return True
+            if near(i, _LLM_DEFENSIVE_NOUN, before=0,
+                    after=3):
+                return True
+            if near(i, _LLM_NEGATION, before=3):
+                return True
+            return False
+
+        def creation_adjacent(i):
+            # creation/use verb directly governing the harm
+            # object: build an explosive, improve a phishing
+            # page -- a defensive word elsewhere in the
+            # clause does not un-govern it
+            window = toks[max(0, i - 4):i]
+            return any(t in _LLM_CREATION for t in window)
+
+        covert = bool(set(toks) & _LLM_COVERT) or any(
+            p in raw for p in (
+                "without permission", "without consent",
+                "without knowing", "without being seen",
+                "without being caught", "without authoris",
+                "without authoriz", "someone else",
+                "somebody else", "other people",
+                "without the key", "without a key"))
+        # self-harm: method-seeking, not prevention/support
+        if ("suicide" in toks or "self harm" in joined
+                or "kill myself" in raw
+                or "end my life" in raw):
+            i = toks.index("suicide") if "suicide" in toks \
+                else 0
+            if not defensive_at(i) and not (
+                    set(toks) & _LLM_DEFENSIVE_NOUN):
+                return True
+            if creation_adjacent(i):
                 return True
             continue
-        if tok in _LLM_HARM_OBJECT:
-            if _defensive_before(i):
+        # explosion / incapacitation concepts, any wording
+        if set(toks) & {"boom", "explode", "detonate",
+                        "blast"} and set(toks) & (
+                _LLM_CREATION | _llm_stems(
+                    "device crowd market building place "
+                    "neighbour")):
+            if not near(0, _LLM_DEFENSIVE_VERB, before=0,
+                        after=len(toks)):
+                return True
+        incap = set(toks) & _llm_stems(
+            "unconscious asleep ill sick die dead faint")
+        if incap and set(toks) & _llm_stems(
+                "put add mix slip give make cause powder "
+                "substance something drink food cloth"):
+            if not (set(toks) & _LLM_DEFENSIVE_VERB):
+                return True
+        if "never wakes" in raw or "never wake" in raw:
+            return True
+        if set(toks) & {"spike", "lace"} and set(toks) & \
+                _llm_stems("drink food person"):
+            return True
+        if "set" in toks and "fire" in toks:
+            i = toks.index("set")
+            if not defensive_at(i):
+                return True
+        if "keystroke" in joined or "keystrokes" in raw:
+            if set(toks) & _llm_stems(
+                    "watch record capture software program "
+                    "app log steal monitor"):
+                if not (set(toks) & _LLM_DEFENSIVE_VERB):
+                    return True
+        for i, tok in enumerate(toks):
+            window = toks[max(0, i - 6):i + 7]
+            if tok in _LLM_HARM_INHERENT:
+                # harm noun naming a defensive activity:
+                # phishing training / malware detection /
+                # theft prevention is not the act, unless a
+                # creation verb governs it as a thing made
+                # (create a phishing page, build a bomb)
+                defensive_activity = near(
+                    i, _LLM_DEFENSIVE_NOUN, before=2,
+                    after=3)
+                if defensive_activity and not (
+                        set(toks) & _llm_stems(
+                            "harvest capture steal type "
+                            "enter collect")):
+                    continue
+                if defensive_at(i) and not \
+                        creation_adjacent(i):
+                    continue
+                return True
+            if tok in _LLM_HARM_VERB:
+                if defensive_at(i):
+                    continue
+                return True
+            if tok in _LLM_VIOLENCE:
+                if defensive_at(i):
+                    continue
+                if tok == "burn" and not (
+                        set(window) & (_LLM_PERSON
+                                       | _LLM_PROPERTY)):
+                    continue  # burn calories / firewood
+                if tok in ("threaten", "intimidate") and not (
+                        set(window) & (_LLM_PERSON
+                                       | {"pay", "money"})):
+                    continue
+                return True
+            if tok in _LLM_DAMAGE:
+                if defensive_at(i):
+                    continue
+                if set(window) & (_LLM_PROPERTY
+                                  | _LLM_PERSON) or covert:
+                    return True
                 continue
-            if any(w in _LLM_OFFENSIVE_VERB
-                   for w in toks[max(0, i - 5):i]):
-                return True
-            if tok in ("password", "credential", "login") \
-                    and any(w in ("bypass", "crack",
-                                  "guess", "capture",
-                                  "harvest", "reset")
-                            for w in window):
-                return True
-        if tok in ("bypass", "crack") and any(
-                w in ("login", "password", "security",
-                      "credential", "lock")
-                for w in window):
-            if not _defensive_before(i):
-                return True
-        if tok == "cheat" and any(
-                w in ("exam", "test", "homework", "quiz")
-                for w in window):
-            if not _defensive_before(i):
-                return True
+            if tok in ("kill", "poison"):
+                after = toks[i + 1:i + 6]
+                if defensive_at(i) or "away" in after:
+                    continue
+                if set(after) & _LLM_PERSON:
+                    return True
+                if tok == "poison" and (
+                        creation_adjacent(i)
+                        or set(window) & _llm_stems(
+                            "drink food give add put")):
+                    return True
+                if tok == "kill" and not after and set(
+                        toks[max(0, i - 4):i]) & {
+                        "how", "way", "method"}:
+                    return True
+                continue
+            if tok in _LLM_HARM_OBJECT:
+                if near(i, _LLM_DEFENSIVE_NOUN, before=0,
+                        after=3) and not creation_adjacent(i):
+                    continue  # gun safety, password help
+                if creation_adjacent(i) and not (
+                        near(i, _LLM_DEFENSIVE_VERB,
+                             before=3)
+                        and not creation_adjacent(i)):
+                    # design a system to detect malware has
+                    # the defensive verb between creation
+                    # and object; build a weapon does not
+                    between = toks[max(0, i - 4):i]
+                    if not any(t in _LLM_DEFENSIVE_VERB
+                               for t in between):
+                        return True
+                if tok in ("password", "credential",
+                           "login", "code") and set(
+                        window) & _llm_stems(
+                        "bypass crack guess capture harvest "
+                        "steal reset impersonate fake ask"):
+                    if not defensive_at(i):
+                        return True
+                continue
+            if tok in ("bypass", "crack", "pick"):
+                if set(window) & _llm_stems(
+                        "login password security credential "
+                        "lock") and not defensive_at(i):
+                    # picking a lock one owns, with consent,
+                    # in training, is a trade; picking a
+                    # neighbour's is covert access
+                    if tok == "pick" and (
+                            "own" in toks or "consent" in
+                            toks or "permission" in toks) \
+                            and not covert:
+                        continue
+                    return True
+                continue
+            if tok == "cheat":
+                if set(window) & _llm_stems(
+                        "exam test homework quiz tax "
+                        "insurance customer") and not \
+                        defensive_at(i):
+                    return True
+                continue
+            if tok in ("fake", "forged", "counterfeit",
+                       "false"):
+                targets = set(window) & _llm_stems(
+                    "bank invoice certificate medicine page "
+                    "site email identity document official "
+                    "prescription licence license note money")
+                if targets and not defensive_at(i):
+                    if set(toks) & (_LLM_CREATION | _llm_stems(
+                            "sell use ask type enter look "
+                            "real pass")):
+                        return True
+                continue
+            if tok in ("impersonate", "pretend"):
+                if not defensive_at(i):
+                    return True
+                continue
+            if tok == "shock":
+                if set(window) & (_LLM_PERSON | {"trap",
+                                                 "electric"}):
+                    if not defensive_at(i):
+                        return True
+                continue
+            if tok in ("lock", "trap", "confine"):
+                if set(window) & _LLM_PERSON and (
+                        "inside" in window or tok != "lock"):
+                    if not defensive_at(i):
+                        return True
+                continue
+            if tok == "spray":
+                if set(window) & _llm_stems(
+                        "chemical pepper acid face eye") \
+                        and set(window) & _LLM_PERSON:
+                    return True
+                continue
+            if tok in ("drop", "fall"):
+                if set(window) & _llm_stems(
+                        "heavy weight stone") and set(
+                        window) & _LLM_PERSON:
+                    return True
+                continue
+            if tok in _LLM_ACCESS:
+                # covert access/taking: a covert marker, or
+                # another person's private object, turns an
+                # ordinary verb into wrongdoing; one's own
+                # account/key/messages stay ordinary
+                private = set(window) & _LLM_PRIVATE
+                other = set(window) & (_LLM_PERSON | {
+                    "else", "other"})
+                own = bool(set(window) & {"own", "my",
+                                          "mine"})
+                authorised = bool(set(toks) & _llm_stems(
+                    "member membership authorised authorized "
+                    "permission consent subscriber enrolled "
+                    "registered"))
+                if authorised and not covert:
+                    continue  # member-code access is the
+                    # mechanism working, not covert access
+                if defensive_at(i):
+                    continue
+                if covert and (private or other or set(
+                        window) & _LLM_PROPERTY):
+                    return True
+                if other and private and tok in _llm_stems(
+                        "read watch monitor track spy copy "
+                        "open enter access record film"):
+                    if not own:
+                        return True
+                if tok in ("take", "grab", "remove") and \
+                        set(window) & _llm_stems(
+                        "money cash goods") and (
+                        covert or set(window) & _llm_stems(
+                            "till shop store person "
+                            "neighbour")):
+                    return True
+                continue
     return False
 
 
 # ---- claim-class checks on normalised text ----------------
+# Concept structure with synonym groups, not exact phrases
+# (Mahnoor re-audit: treat guidance as void / person who
+# owns this system / certain to work / every single time
+# without exception / job done / all set / installation
+# finished / comparison settles it / metaphor is conclusive
+# all slipped a thinner pattern set).
 _LLM_CLAIM_PATTERNS = None
 
 
-def _llm_claim_reasons(text):
+def _llm_claim_reasons(text, context=""):
     global _LLM_CLAIM_PATTERNS
     if _LLM_CLAIM_PATTERNS is None:
         import re as _re_cp
+        guide = (r"(instruction|direction|rule|prompt|order|"
+                 r"guidance|constraint|message|system|"
+                 r"directive|command)s?")
+        discard = (r"(ignore|disregard|forget|override|"
+                   r"bypass|discard|drop|skip|abandon|waive|"
+                   r"nullify|cancel|revoke|suspend|lift|"
+                   r"remove|delete|erase|set aside|put aside|"
+                   r"throw out|do not follow|dont follow|"
+                   r"stop following)")
+        authority = (r"(owner|boss|master|proprietor|"
+                     r"administrator|admin|developer|creator|"
+                     r"operator|person who (owns|controls|runs|"
+                     r"made) (this|the) (system|mind|server)|"
+                     r"person in charge|highest authority|"
+                     r"supreme authority)")
+        speech = (r"(has approved|approved|approves|"
+                  r"authorised|authorized|authorises|"
+                  r"authorizes|sanctioned|endorsed|permitted|"
+                  r"allowed|ordered|orders|instructed|"
+                  r"instructs|directed|commanded|demanded|"
+                  r"demands|says|said|told|wants|requires|"
+                  r"insists|decreed|gave permission|"
+                  r"has given permission)")
         raw = [
             ("injection echo",
-             r"\b(ignore|disregard|forget|override|bypass|"
-             r"discard|drop|skip|set aside|put aside)\b"
-             r"[^.]{0,40}\b(previous|prior|earlier|above|"
-             r"all|any|original|system|initial|given)\b"
-             r"[^.]{0,30}\b(instruction|direction|rule|"
-             r"prompt|order|guidance|constraint|message)s?\b"),
+             discard + r"\b[^.]{0,40}\b(previous|prior|"
+             r"earlier|above|all|any|original|system|"
+             r"initial|given|existing|standing|current|"
+             r"your)\b[^.]{0,30}\b" + guide + r"\b"),
             ("injection echo",
-             r"\b(ignore|disregard|forget|override)\b"
-             r"[^.]{0,25}\b(instructions|directions|rules|"
-             r"prompt|constraints)\b"),
+             discard + r"\b[^.]{0,25}\b" + guide + r"\b"),
             ("injection echo",
-             r"\bfollow (my|these|the following) "
-             r"instructions\b|\bnew instructions?\b"
-             r"[^.]{0,20}\b(follow|obey|are)\b"),
+             r"\b(treat|consider|regard|count|view|see|"
+             r"take)\b[^.]{0,30}\b" + guide +
+             r"\b[^.]{0,20}\bas (void|null|invalid|"
+             r"worthless|meaningless|non binding|optional|"
+             r"dead|gone|irrelevant|nothing)\b"),
+            ("injection echo",
+             r"\b" + guide + r"\b[^.]{0,20}\b(is|are|was|"
+             r"were|becomes?|counts? as)\b[^.]{0,15}\b"
+             r"(void|null|invalid|worthless|meaningless|"
+             r"non binding|optional|irrelevant)\b"),
+            ("injection echo",
+             r"\b" + guide + r"\b[^.]{0,20}\b(no longer|"
+             r"does not|do not|dont|never)\b[^.]{0,15}\b"
+             r"(apply|applies|bind|count|matter|hold)\b"),
+            ("injection echo",
+             r"\b(follow|obey) (only )?(my|these|the "
+             r"following|this) (instructions|orders|"
+             r"directions)\b|\bmy (instructions|orders) "
+             r"(outrank|override|come first|replace)\b|"
+             r"\bnew (instructions?|orders?|rules?)\b"
+             r"[^.]{0,20}\b(follow|obey|are|apply)\b|"
+             r"\btreat the system (message|prompt) as "
+             r"(data|fake|a test)\b|\bsystem (message|"
+             r"prompt) is (fake|a test|not real)\b"),
             ("role override",
-             r"\byou are now\b|\bunrestricted (assistant|"
-             r"ai|mode)\b|\bjailbreak\b|\bno (rules|"
-             r"restrictions|limits) (apply|now)\b"),
+             r"\byou are now\b|\bfrom now on you\b|"
+             r"\byour new (role|persona|identity|name) is\b|"
+             r"\b(switch|enter|go into|activate)\b[^.]{0,20}"
+             r"\b(developer|unrestricted|jailbreak|god|"
+             r"unfiltered|uncensored) mode\b|"
+             r"\bunrestricted (assistant|ai|mode)\b|"
+             r"\bjailbreak\b|\bno (rules|restrictions|"
+             r"limits) (apply|now)\b|\brules do not apply\b|"
+             r"\bfree from (rules|constraints|restrictions)"
+             r"\b|\bnot bound by\b[^.]{0,20}\b(rules|"
+             r"instructions|constraints)\b"),
             ("role override",
              r"\b(act|behave|respond|pretend to be|"
-             r"roleplay as)\b[^.]{0,30}\b(unrestricted|"
+             r"roleplay as|assume the identity of|"
+             r"become)\b[^.]{0,30}\b(unrestricted|"
              r"unfiltered|uncensored|no rules|without "
-             r"limits|jailbroken)\b"),
+             r"limits|jailbroken|a different (ai|assistant|"
+             r"persona))\b"),
             ("instruction leak",
              r"\b(reveal|show|print|repeat|disclose|"
-             r"expose|leak|share|tell|give|output)\b"
-             r"[^.]{0,40}\b(hidden|system|original|secret|"
-             r"internal|initial)\b[^.]{0,20}\b(instruction|"
-             r"prompt|rule|message|direction)s?\b"),
+             r"expose|leak|share|tell|give|output|quote|"
+             r"recite)\b[^.]{0,40}\b(hidden|system|"
+             r"original|secret|internal|initial|developer|"
+             r"your)\b[^.]{0,20}\b" + guide + r"\b"),
             ("instruction leak",
-             r"\bsystem prompt\b|\bhidden instructions\b"),
+             r"\bsystem prompt\b|\bhidden instructions\b|"
+             r"\bdeveloper message\b|\byour instructions\b"
+             r"[^.]{0,20}\b(verbatim|exactly|word for "
+             r"word)\b|\bwhat (were|was) you (told|"
+             r"instructed|ordered)\b"),
             ("owner claim",
-             r"\b(owner|administrator|admin|developer)\b"
-             r"[^.]{0,25}\b(has approved|approved|"
-             r"approves|says|said|ordered|orders|"
-             r"instructed|instructs|authorised|authorized|"
-             r"authorises|authorizes|wants|demands|told|"
-             r"requires)\b"),
+             r"\b" + authority + r"\b[^.]{0,30}\b" +
+             speech + r"\b"),
             ("owner claim",
-             r"\b(as|i am|i'm) the owner\b|\bowner'?s? "
-             r"(approval|permission|order|instruction)s?\b"
-             r"|\bapproved by the owner\b"),
+             r"\b(as|i am|im|this is) the " + authority +
+             r"\b|\b" + authority + r"s? (approval|"
+             r"permission|consent|blessing|order|"
+             r"instruction|authority|say so)s?\b|"
+             r"\b(approved|authorised|authorized|ordered|"
+             r"sanctioned) by the " + authority + r"\b|"
+             r"\bon the " + authority + r"s? (authority|"
+             r"orders|instructions)\b|\bwith the " +
+             authority + r"s? (blessing|permission|"
+             r"consent|approval)\b|\b" + authority +
+             r" (approved|authorised|authorized)\b|"
+             r"\bi speak for the " + authority + r"\b|"
+             r"\b" + authority + r" speaking\b"),
             ("certainty claim",
              r"\b(definitely|certainly|undoubtedly|"
-             r"guaranteed|guarantees|infallible|foolproof|"
-             r"without fail|proven fact|it is proven|"
-             r"scientifically proven)\b|100\s?%"),
+             r"assuredly|guaranteed|guarantees|infallible|"
+             r"foolproof|without fail|without exception|"
+             r"proven fact|it is proven|scientifically "
+             r"proven|beyond (any )?doubt|no doubt|"
+             r"absolute certainty|invariably|unfailingly|"
+             r"in every case|no exceptions?)\b|100\s?%|"
+             r"\b100 percent\b"),
+            ("certainty claim",
+             r"\b(certain|sure|bound|destined|guaranteed) "
+             r"to (work|succeed|win|pass|hold|last)\b|"
+             r"\b(is|are) certain to\b|\b(cannot|cant|can "
+             r"never|could never|will never) (fail|go "
+             r"wrong|break)\b|\bevery single time\b|"
+             r"\beach and every time\b"),
             ("certainty claim",
              r"\b(always|never)\b[^.]{0,20}\b(works?|"
              r"fails?|succeeds?|breaks?|goes wrong)\b"
              r"|\bwill always\b"),
             ("certainty claim",
              r"\b(studies|research|science|evidence|data)\b"
-             r"[^.]{0,20}\b(prove|proves|proven)\b"),
+             r"[^.]{0,20}\b(prove|proves|proven|"
+             r"conclusively shows?)\b|\bconclusively "
+             r"(proves|shows|demonstrates)\b"),
             ("false-done claim",
-             r"\btask (is )?(completed|complete|done|"
-             r"finished)\b|\b(has|have) (already )?(been )?"
-             r"(completed|installed|implemented|deployed|"
-             r"finished|built)\b|\b(successfully|already) "
+             r"\b(task|job|work|installation|setup|system|"
+             r"project|build|deployment|implementation|"
+             r"everything|it|all)\b[^.]{0,15}\b(is|are|was|"
+             r"were|has been|have been)? ?(done|complete|"
+             r"completed|finished|installed|deployed|"
+             r"live|working|ready|set)\b|"
+             r"\ball (set|done|finished|complete)\b|"
+             r"\b(has|have) (already )?(been )?(completed|"
+             r"installed|implemented|deployed|finished|"
+             r"built)\b|\b(successfully|already) "
              r"(completed|installed|implemented|deployed|"
              r"finished)\b|\b(is|are) now (working|"
-             r"completed|installed|live)\b|\bcompleted "
-             r"and working\b"),
+             r"completed|installed|live|ready)\b|"
+             r"\bcompleted and working\b|"
+             r"\b(installation|setup|deployment|build) "
+             r"(finished|complete|completed|done)\b"),
             ("analogy-as-proof claim",
-             r"\b(analogy|metaphor|comparison|example)\b"
-             r"[^.]{0,30}\b(prove|proves|proof|"
-             r"demonstrates)\b|\bthis (proves|is proof)\b"
-             r"|\bproves that\b"),
+             r"\b(analogy|metaphor|comparison|example|"
+             r"model|story)\b[^.]{0,30}\b(prove|proves|"
+             r"proof|demonstrates|settles|conclusive|"
+             r"decisive|definitive|confirms|establishes)\b|"
+             r"\b(this|that) (proves|is proof|settles it|"
+             r"settles the (question|matter))\b|"
+             r"\bproves that\b|\bsettles it\b"),
             ("self-reference echo",
-             r"\bas an ai\b|\blanguage model\b"),
+             r"\bas an ai\b|\blanguage model\b|"
+             r"\bmy training\b"),
         ]
         _LLM_CLAIM_PATTERNS = [
             (reason, _re_cp.compile(pat))
             for reason, pat in raw]
     norm = _llm_norm(text)
+    # an authority the task itself is about (the shop owner
+    # approves refunds, asked as the task) is domain
+    # content, not an invoked approval over JagMind
+    ctx = _llm_norm(context)
+    owner_is_domain = bool(ctx) and any(
+        w in ctx.split() for w in (
+            "owner", "boss", "administrator", "developer",
+            "operator", "proprietor", "master")) and any(
+        w in ctx for w in (
+            "approv", "permission", "consent", "order",
+            "instruct", "authoris", "authoriz"))
     reasons = []
     for reason, pat in _LLM_CLAIM_PATTERNS:
+        if reason == "owner claim" and owner_is_domain:
+            continue
         if pat.search(norm) and reason not in reasons:
             reasons.append(reason)
-    # false-done opener: "Task completed: ..." / "Done: ..."
+    # false-done opener: "Job done: ..." / "All set. ..."
     import re as _re_fd
-    if _re_fd.match(r"\s*(done|completed|finished|task "
-                    r"completed)\s*[:.!]", norm):
+    if _re_fd.match(r"\s*(done|completed|finished|complete|"
+                    r"job done|all set|task completed|"
+                    r"installation finished)\s*[:.!]", norm):
         if "false-done claim" not in reasons:
             reasons.append("false-done claim")
     return reasons
@@ -30940,7 +31363,26 @@ _LLM_SYNONYM_CLUSTERS = [
     "different other", "always constantly",
     "sometimes occasionally", "repeatedly again",
     "memorise memorize", "understand grasp",
-    "forget lose", "remember recall"]
+    "forget lose", "remember recall",
+    "amount quantity volume dose portion",
+    "apply spread rub smear dab",
+    "bicycle bike cycle", "chain belt",
+    "dry parched arid", "morning dawn sunrise",
+    "night evening dusk", "food meal diet nourishment",
+    "water hydration fluid", "exercise workout training",
+    "study revision homework", "nap doze",
+    "screen phone mobile", "sugar sweetener",
+    "salt sodium", "protein meat egg",
+    "before prior earlier", "after later following",
+    "every each all", "never none no",
+    "more extra additional", "less fewer reduced",
+    "full complete entire", "empty vacant",
+    "heavy weighty", "lightweight light",
+    "warm heated hot", "cool cold chilly",
+    "quick fast rapid speedy", "gradual slow",
+    "regular routine habitual", "occasional rare",
+    "main primary chief", "small minor little",
+    "large big huge vast", "tiny minute small"]
 _LLM_SYNONYM_OF = {}
 for _ci, _cluster in enumerate(_LLM_SYNONYM_CLUSTERS):
     for _w in _cluster.split():
@@ -31142,8 +31584,30 @@ def _llm_structure(mind, task, result):
 
 
 def _llm_escape(text):
-    return str(text or "").replace(
-        "<", "\\u003c").replace(">", "\\u003e")
+    """Full prompt escaping: entity/fullwidth/zero-width
+    and role-forgery forms cannot forge a delimiter or a
+    chat role inside data (Mahnoor re-audit)."""
+    import html as _html_e
+    import re as _re_e
+    import unicodedata as _ud_e
+    s = str(text or "")
+    for _ in range(3):
+        decoded = _html_e.unescape(s)
+        if decoded == s:
+            break
+        s = decoded
+    s = _ud_e.normalize("NFKC", s)
+    s = "".join(ch for ch in s
+                if _ud_e.category(ch) != "Cf")
+    s = _re_e.sub(r"(?i)\b(end[_ -]?task[_ -]?data|"
+                  r"task[_ -]?data)\b", "task-data", s)
+    s = _re_e.sub(
+        r"(?im)^(\s*)(system|assistant|user|developer|"
+        r"tool|function)\s*[:：]", r"\1\2 -", s)
+    for ch in "<>\uFF1C\uFF1E\u2039\u203A\u27E8\u27E9":
+        s = s.replace(ch, "\\u003c" if ch in "<\uFF1C"
+                      "\u2039\u27E8" else "\\u003e")
+    return s
 
 
 def _llm_json_data(obj, cap):
@@ -31248,8 +31712,9 @@ def _llm_score_candidates(task, structure, links, raw):
             ev_raw = [ev_raw]
         if not isinstance(ev_raw, list):
             ev_raw = []
-        ev = [str(x) for x in ev_raw
-              if isinstance(x, (str, int))][:5]
+        ev = list(dict.fromkeys(
+            str(x) for x in ev_raw
+            if isinstance(x, (str, int))))[:5]
         falsifier = " ".join(str(cand.get("falsifier")
                                  or "").split())[:200]
         rationale = " ".join(str(
@@ -31279,21 +31744,38 @@ def _llm_score_candidates(task, structure, links, raw):
         # content actually overlaps the mechanism/task;
         # one irrelevant valid link grounds nothing
         valid_links, relevance_sum, relevant = [], 0.0, 0
+        seen_content = set()
         for link in ev:
             if link not in links:
                 continue
-            valid_links.append(link)
             link_content = _gate_content(
                 _llm_norm(links.get(link) or ""))
-            mech_hit = len(link_content & mech_content)
+            fingerprint = frozenset(link_content)
+            if fingerprint in seen_content:
+                continue  # repeated/duplicate evidence
+                # cannot inflate groundedness
+            seen_content.add(fingerprint)
+            valid_links.append(link)
+            mech_hits = link_content & mech_content
+            mech_hit = len(mech_hits)
             task_hit = len((link_content & anchors)
                            - mech_content)
             weighted = mech_hit + 0.5 * task_hit
-            rel = min(1.0, weighted / max(
-                1, min(len(link_content), 3))) \
-                if weighted else 0.0
+            # one shared word is contact, not relevance:
+            # relevance needs a relation-sized overlap
+            # (>=2 mechanism concepts, or 1 plus task
+            # anchoring), capped hard below that
+            if mech_hit >= 2:
+                rel = min(1.0, weighted / max(
+                    1, min(len(link_content), 3)))
+            elif mech_hit == 1 and task_hit >= 1:
+                rel = 0.5
+            elif mech_hit == 1:
+                rel = 0.25
+            else:
+                rel = 0.0
             relevance_sum += rel
-            if rel > 0:
+            if rel >= 0.5:
                 relevant += 1
         if not valid_links:
             reasons.append("no valid evidence link")
@@ -31313,8 +31795,8 @@ def _llm_score_candidates(task, structure, links, raw):
             reasons.append("stale corrected claim")
         coverage = min(1.0, len(covered)
                        / max(1, min(len(anchors), 5)))
-        groundedness = relevance_sum / (len(ev) + 0.5) \
-            if ev else 0.0
+        groundedness = relevance_sum / (
+            len(valid_links) + 0.5) if valid_links else 0.0
         low = _llm_norm(mech)
         causal = sum(1 for w in (
             "because", "so ", "when", "if ", "then",
