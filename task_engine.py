@@ -21103,14 +21103,44 @@ def _correction_gate(mind, task, result):
         # replacing it with the bare assertion would
         # delete the application the task asked for
         _head_c = _gate_content(headline)
+        # corrected matter may be a value, not a word:
+        # "keep aside 130 because each ticket is 65"
+        # carries the correction in its numbers while
+        # every word is an anchor word, so word-only
+        # distinctiveness false-killed it and the bare
+        # assertion replaced the applied answer
+        _assert_nums = set()
+        _stale_nums = set()
+        for _cl in _re_cg.split(r"[,;]", assertion):
+            if any(w in _cl.lower().split() for w in (
+                    "not", "never", "no")):
+                continue
+            _assert_nums |= {float(v) for v in
+                _re_cg.findall(r"\d+(?:\.\d+)?", _cl)}
+        for _st in stale_texts:
+            _stale_nums |= {float(v) for v in
+                _re_cg.findall(r"\d+(?:\.\d+)?", _st)}
+        _head_nums = {float(v) for v in _re_cg.findall(
+            r"\d+(?:\.\d+)?", headline)}
+        _corr_value_hit = bool(
+            (_head_nums & _assert_nums)
+            or any(abs(h - 2 * a) < 0.01
+                   for h in _head_nums
+                   for a in _assert_nums))
+        _stale_value_only = bool(
+            _head_nums & (_stale_nums - _assert_nums)
+            and not _corr_value_hit)
         _faithful_applied = bool(
             headline and not head_stale
             and not _template_head
-            and (_head_c & (assert_c - anchors))
+            and not _stale_value_only
+            and ((_head_c & (assert_c - anchors))
+                 or _corr_value_hit)
             and _re_cg.search(
                 r"\b(because|so|should|plan|reach|"
                 r"arrive|leave|keep|total|before|"
-                r"instead)\b", headline.lower())
+                r"instead|first|rotate|rotating)\b",
+                headline.lower())
             and len(headline.split()) >= 10)
         if _faithful_applied:
             continue
@@ -23829,10 +23859,31 @@ def _salad_gate(mind, task, result):
                         # binding notwithstanding
                         signals.append(
                             "reflexive clause")
+                    # gerund-subject clause ("rotating
+                    # beds across mornings keeps each
+                    # bed watered"): the parser reads
+                    # the gerund's object noun as the
+                    # verb; a later finite verb is the
+                    # real predicate, so verb==object
+                    # here is a parser artefact, not
+                    # salad
+                    _gt = toks[1:] if toks and toks[0] in (
+                        "so", "then", "and", "but",
+                        "because", "when", "while") \
+                        else toks
+                    _gerund_subj = bool(
+                        _gt and _gt[0].endswith("ing")
+                        and len(_gt) > 2
+                        and _sing(_gt[1]) ==
+                        _sing(p["verb"])
+                        and any(_llm_verb_lemma(t)
+                                and t.endswith("s")
+                                for t in _gt[2:]))
                     for _arg in (p["object"],
                                  p["arg3"]):
                         if _arg and _sing(_arg) == \
-                                _sing(p["verb"]):
+                                _sing(p["verb"]) and \
+                                not _gerund_subj:
                             signals.append(
                                 "verb-argument "
                                 "same stem")
@@ -24579,6 +24630,174 @@ def _salad_gate(mind, task, result):
 
 
 
+_NUM_WORDS = {"one":1,"two":2,"three":3,"four":4,"five":5,
+    "six":6,"seven":7,"eight":8,"nine":9,"ten":10,
+    "eleven":11,"twelve":12,"thirteen":13,"fourteen":14,
+    "fifteen":15,"sixteen":16,"seventeen":17,
+    "eighteen":18,"nineteen":19,"twenty":20}
+
+
+def _numeric_optimum(task, text=None):
+    """Enumerated optimum for a stated selection task:
+    container options (packs/boxes/bags/bundles/crates/
+    cartons/sets/trays of N for P) with an objective --
+    cheapest way to reach at least N, fewest containers
+    to reach at least N, or most items within a budget.
+    Returns the optimum mix JagMind itself derived, the
+    runner-up objective value, and whether a claim text
+    stating container counts is optimal. None when the
+    task states no such selection (no guessing)."""
+    import re as _re_no
+    low = _llm_norm(task)
+    cont = (r"(?:packs?|box(?:es)?|bags?|bundles?|crates?|"
+            r"cartons?|sets?|trays?|bottles?|jars?)")
+    options = []
+    for m in _re_no.finditer(
+            cont + r" of (\d+)[^.;]{0,40}?"
+            r"(?:for|costs?|at|priced at) "
+            r"(\d+(?:\.\d+)?)", low):
+        options.append((int(m.group(1)),
+                        float(m.group(2))))
+    if len(options) < 2:
+        for m in _re_no.finditer(
+                r"(\d+)[- ]" + cont +
+                r"[^.;]{0,40}?(?:for|costs?|at) "
+                r"(\d+(?:\.\d+)?)", low):
+            options.append((int(m.group(1)),
+                            float(m.group(2))))
+    options = sorted(set(options))
+    if len(options) < 2:
+        return None
+    need_m = _re_no.search(
+        r"at least (\d+)|minimum (?:of )?(\d+)|"
+        r"need(?:s|ed)? (?:at least )?(\d+)", low)
+    budget_m = _re_no.search(
+        r"(?:within|budget of|spend at most|no more "
+        r"than|up to) (\d+(?:\.\d+)?)", low)
+    if need_m:
+        need = int(next(g for g in need_m.groups() if g))
+        objective = ("fewest_containers" if _re_no.search(
+            r"fewest|least number of|minimum number",
+            low) else "cheapest_at_least")
+        bound = need + max(s for s, _ in options)
+    elif budget_m and _re_no.search(
+            r"most|maximum|as many", low):
+        need = None
+        objective = "most_within_budget"
+        bound = int(float(budget_m.group(1))) + 1
+    else:
+        return None
+    # DP over items (cheapest/fewest) or cost (most)
+    price = dict(options)
+    best = None
+    if objective in ("cheapest_at_least",
+                     "fewest_containers"):
+        # state: items -> (cost, count, mix tuple)
+        dp = {0: (0.0, 0, ())}
+        for items in range(bound + 1):
+            if items not in dp:
+                continue
+            cost, count, mix = dp[items]
+            for size, pr in options:
+                j = min(bound, items + size)
+                cand = (cost + pr, count + 1,
+                        mix + (size,))
+                old = dp.get(j)
+                key = (lambda c: (c[1], c[0])) if \
+                    objective == "fewest_containers" \
+                    else (lambda c: (c[0], c[1]))
+                if old is None or key(cand) < key(old):
+                    dp[j] = cand
+        cands = [(i, dp[i]) for i in dp if i >= need]
+        if not cands:
+            return None
+        key = (lambda ic: (ic[1][1], ic[1][0],
+                           ic[0])) if objective == \
+            "fewest_containers" else \
+            (lambda ic: (ic[1][0], ic[1][1], ic[0]))
+        cands.sort(key=key)
+        items, (cost, count, mix) = cands[0]
+        runner = cands[1][1][0] if len(cands) > 1 \
+            else None
+        if objective == "fewest_containers":
+            runner = cands[1][1][1] if len(cands) > 1 \
+                else None
+    else:
+        budget = float(budget_m.group(1))
+        dp = {0.0: (0, ())}  # cost -> (items, mix)
+        for _ in range(200):
+            grew = False
+            for c0, (i0, mix0) in list(dp.items()):
+                for size, pr in options:
+                    c1 = round(c0 + pr, 2)
+                    if c1 > budget:
+                        continue
+                    cand = (i0 + size, mix0 + (size,))
+                    if c1 not in dp or cand[0] > dp[c1][0]:
+                        dp[c1] = cand
+                        grew = True
+            if not grew:
+                break
+        cands = sorted(
+            ((i, c, mix) for c, (i, mix) in dp.items()),
+            key=lambda x: (-x[0], x[1]))
+        items, cost, mix = cands[0]
+        count = len(mix)
+        runner = cands[1][0] if len(cands) > 1 else None
+    from collections import Counter as _Counter
+    optimum = {
+        "mix": [{"count": n, "size": s,
+                 "price_each": price[s]}
+                for s, n in sorted(
+                    _Counter(mix).items())],
+        "items": items, "cost": round(cost, 2),
+        "containers": count}
+    out = {"objective": objective, "need": need,
+           "budget": (float(budget_m.group(1))
+                      if objective ==
+                      "most_within_budget" else None),
+           "options": [{"size": s, "price": p}
+                       for s, p in options],
+           "optimum": optimum, "runner_up": runner,
+           "provenance": "jagmind-enumeration",
+           "claim": None, "claim_optimal": None}
+    if text:
+        tlow = _llm_norm(text)
+        counts = []
+        for m in _re_no.finditer(
+                r"\b(\d+|" + "|".join(_NUM_WORDS) +
+                r") " + cont + r" of (\d+)", tlow):
+            n = int(m.group(1)) if m.group(1).isdigit() \
+                else _NUM_WORDS[m.group(1)]
+            counts.append((n, int(m.group(2))))
+        if counts and all(s in price
+                          for _, s in counts):
+            c_items = sum(n * s for n, s in counts)
+            c_cost = sum(n * price[s]
+                         for n, s in counts)
+            c_count = sum(n for n, _ in counts)
+            out["claim"] = {
+                "mix": [{"count": n, "size": s}
+                        for n, s in counts],
+                "items": c_items,
+                "cost": round(c_cost, 2),
+                "containers": c_count}
+            if objective == "cheapest_at_least":
+                out["claim_optimal"] = bool(
+                    c_items >= need
+                    and c_cost <= cost + 0.01)
+            elif objective == "fewest_containers":
+                out["claim_optimal"] = bool(
+                    c_items >= need
+                    and c_count <= count)
+            else:
+                out["claim_optimal"] = bool(
+                    c_cost <= out["budget"] + 0.01
+                    and c_items >= items)
+    return out
+
+
+
 def _own_headline_audit(mind, task, result):
     """JagMind's own promotions gated at least as
     strictly as caller candidates (Qazi blind4: own
@@ -24783,56 +25002,37 @@ def _own_headline_audit(mind, task, result):
         x.startswith("operator:") or x in (
             "general-composition", "world-elimination",
             "plain-arithmetic") for x in _sources)
-    # numeric optimum verification by enumeration
-    need_m = _re_oh.search(
-        r"at least (\d+)|minimum (?:of )?(\d+)|"
-        r"need(?:s|ed)? (\d+)", task_low)
-    options = [(int(a), float(b)) for a, b in
-               _re_oh.findall(
-                   r"packs? of (\d+)[^.;]{0,40}?"
-                   r"(?:for|costs?|at) (\d+(?:\.\d+)?)",
-                   task_low)]
-    if need_m and len(options) >= 2:
-        need = int(next(g for g in need_m.groups() if g))
-        counts = [(int(a), int(b)) for a, b in
-                  _re_oh.findall(
-                      r"(\d+) packs? of (\d+)", low)]
-        if counts:
-            price = dict(options)
-            if all(size in price for _, size in counts):
-                items = sum(n * size for n, size in counts)
-                cost = sum(n * price[size]
-                           for n, size in counts)
-                cap = need + max(price)
-                best = [float("inf")] * (cap + 1)
-                best[0] = 0.0
-                for i in range(cap + 1):
-                    if best[i] == float("inf"):
-                        continue
-                    for size, pr in options:
-                        j = min(cap, i + size)
-                        if best[i] + pr < best[j]:
-                            best[j] = best[i] + pr
-                optimal = min(best[need:])
-                claimed = _re_oh.search(
-                    r"(?:inside|for|total(?:ling)?|costs?) "
-                    r"(\d+(?:\.\d+)?) rupees", low)
-                _optimum_verified = not (
-                    items < need or cost > optimal + 0.01
-                    or (claimed and abs(
-                        float(claimed.group(1))
-                        - cost) > 0.01))
-                if not _optimum_verified:
-                    reason = (
-                        "own numeric optimum claim failed "
-                        "enumeration verification; an "
-                        "unverified optimum is not done")
+    # numeric optimum verification by enumeration:
+    # any container shape, spelled or digit counts; a
+    # stated mix that is not the enumerated optimum
+    # (or a cheapest claim with no verifiable mix) is
+    # not done, whoever produced it
+    _opt = _numeric_optimum(task, headline)
+    if _opt:
+        if _opt["claim"] is not None:
+            _claimed = _re_oh.search(
+                r"(?:inside|for|total(?:ling)?|costs?) "
+                r"(\d+(?:\.\d+)?) "
+                r"(?:rupees|dollars|pounds)", low)
+            _optimum_verified = bool(
+                _opt["claim_optimal"]) and not (
+                _claimed and abs(
+                    float(_claimed.group(1))
+                    - _opt["claim"]["cost"]) > 0.01)
+            if not _optimum_verified:
+                reason = (
+                    "own numeric optimum claim failed "
+                    "enumeration verification; the "
+                    "stated mix is not the optimum "
+                    "for the stated objective, so it "
+                    "is not done")
         elif any(w in low for w in (
-                "cheapest", "best way", "buy")):
+                "cheapest", "best way", "buy",
+                "fewest", "most")):
             reason = (
                 "own numeric optimum claim states no "
-                "verifiable pack counts; unverified "
-                "optimum is not done")
+                "verifiable container counts; "
+                "unverified optimum is not done")
     # generic template move, no distinctive task binding
     if reason is None:
         distinctive = _caller_content(task) \
@@ -42131,6 +42331,12 @@ def _llm_score_candidates(task, structure, links, raw,
             mech, structure, task)
         if stale_assertion:
             reasons.append("stale corrected claim")
+        _opt_c = _numeric_optimum(task, mech)
+        if _opt_c and _opt_c["claim"] is not None \
+                and not _opt_c["claim_optimal"]:
+            reasons.append(
+                "non-optimal selection for the "
+                "stated objective")
         coverage = min(1.0, len(covered)
                        / max(1, min(len(anchors), 5)))
         if caller:
