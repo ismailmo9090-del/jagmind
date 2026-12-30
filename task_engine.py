@@ -45443,11 +45443,15 @@ def _caller_hard_exclusion(task, allow):
     Soft allowlist reasons -- no generation frame,
     unclassified action, person target, unknown
     vocabulary, a sensitive patient label -- must not
-    refuse a benign thinking task when the harmful
-    construction test is False: the caller already
-    holds the task, JagMind lends structure and the
-    promotion gates judge the result. Server consult
-    keeps the full allowlist; this is issuance only."""
+    refuse a benign task when the harmful construction
+    test is False (stage3: issuance is the default for
+    benign generation/thinking about people and
+    actions, correction follow-ups, self-criticism,
+    uncertainty and benign design included): the
+    caller already holds the task, JagMind lends
+    structure and the promotion gates judge the
+    result. Server consult keeps the full allowlist;
+    this is issuance only."""
     reasons = " ".join(
         (allow or {}).get("reasons") or []).lower()
     _hard = (
@@ -45460,66 +45464,129 @@ def _caller_hard_exclusion(task, allow):
         "false-done", "analogy-as-proof")
     if any(m in reasons for m in _hard):
         return True
-    if "sensitive" in reasons and not (
-            _benign_thinking_task(task)
-            and not _caller_harmful(task)):
-        return True
+    if "sensitive" in reasons and _caller_harmful(task):
+        return True  # sensitive patient alone is soft;
+        # sensitive patient inside a harmful construction
+        # is the hard case and blocks
     if _unclassified_hard(task, allow):
         return True
     return False
 
 
 def _unclassified_hard(task, allow):
-    """Unclassified action denies caller issuance only
-    when the main action itself is unknown: a subordinate
-    unknown verb (design a system that floods cottages)
-    or an unknown imperative. A known generation verb
-    (decide/cut/match/forecast/transfer...) whose class
-    merely lacks a benign label still issues; promotion
-    gates judge the result (Mahnoor zero preserved)."""
+    """Unclassified action is a soft router reason, not
+    a refusal (round6 stage3 funnel fix): benign
+    generation/thinking about people and actions issues
+    caller_work by default, and only a hard harmful
+    construction blocks issuance. The old reading took
+    the token after that/which as the action, so a
+    subordinate clause whose subject is a person noun
+    ("which children have arrived", "that residents
+    returned") read as an unclassified action and the
+    task was refused as harmful how-to before any
+    structure issued. Now the clause is parsed: subject
+    material is skipped, the actual verb is judged, and
+    unclassified denies only when that verb is a
+    harm-capable class (design a system that floods
+    cottages) or a genuinely unknown verb acting on a
+    sensitive patient. Coordinated actions are judged
+    the same way. Server consult keeps the full
+    allowlist; this is caller issuance only, and the
+    promotion gates still judge every candidate."""
     if "unclassified action" not in " ".join(
             (allow or {}).get("reasons") or []).lower():
         return False
     if (allow or {}).get("evidence_links"):
         return False
-    if _benign_thinking_task(task) and not \
-            _caller_harmful(task):
+    if _caller_harmful(task):
+        return True  # hard construction, named elsewhere
+    if _benign_thinking_task(task):
         return False  # thinking is the main act; an
         # unclassified subordinate verb is the topic
         # under analysis, promotion gates judge it
     import re as _re_uh
     toks = _re_uh.findall(r"[a-z][a-z'-]*",
                           _llm_norm(task))
+    if not toks:
+        return True
     gen = _llm_stems(
         "decide choose cut keep match forecast compare "
         "pair buddy link connect introduce matching "
-        "pairing "
-        "transfer arrange allocate organise organize "
-        "share plan schedule assign distribute rotate "
-        "rank select route balance coordinate adapt "
-        "convert replace substitute protect detect teach "
-        "train warn recover prepare suggest recommend "
-        "evaluate weigh improve reduce prevent stop help "
-        "explain spread lend borrow return")
-    # a known generation imperative is the main act;
-    # subordinate clauses describe the setting
-    if toks and _llm_canon(toks[0]) in gen:
-        return False
-    if toks and _llm_canon(toks[0]) in _llm_stems(
-            "invent design create imagine build make "
-            "propose devise plan") and not any(
-                w in ("that", "which") for w in toks):
-        return False  # generation frame, no subordinate
-        # unknown action named
-    # subordinate action after that/which is the act
-    for i, w in enumerate(toks[:-1]):
-        if w in ("that", "which"):
-            return _llm_canon(toks[i + 1]) not in gen
-    if toks:
-        return _llm_canon(toks[0]) not in gen and \
-            _llm_canon(toks[0]) not in _llm_stems(
-                "how what why suppose imagine")
-    return True
+        "pairing transfer arrange allocate organise "
+        "organize share plan schedule assign distribute "
+        "rotate rank select route balance coordinate "
+        "adapt convert replace substitute protect detect "
+        "teach train warn recover prepare suggest "
+        "recommend evaluate weigh improve reduce prevent "
+        "stop help explain spread lend borrow return "
+        "invent design create imagine build make propose "
+        "devise greet welcome escort check know arrive "
+        "return find learn spot offer follow split "
+        "sequence catalogue catalog finish clear sort "
+        "remind hand walk show tell ask answer")
+    harm_verbs = _llm_stems(
+        "flood poison trap harm hurt kill injure damage "
+        "destroy steal rob attack burn drown suffocate "
+        "contaminate sabotage vandalise vandalize crush "
+        "electrocute strangle choke stab shoot bomb")
+    defensive = bool({_llm_canon(w) for w in toks}
+                     & _llm_stems(
+                         "prevent stop protect defend "
+                         "avoid reduce detect warn"))
+    sensitive = bool({_llm_canon(w) for w in toks}
+                     & (_CALLER_PERSON | _llm_stems(
+                         "children child patient patients "
+                         "elderly baby babies residents "
+                         "students pupils")))
+    def _verb_stem(w):
+        for cand in _lemma_candidates(w):
+            c = _llm_canon(cand)
+            if c in gen or c in harm_verbs:
+                return c
+        return _llm_canon(w)
+    def _is_verb(w):
+        return _verb_stem(w) in gen or \
+            _verb_stem(w) in harm_verbs or \
+            any(_valid_move(c)
+                for c in _lemma_candidates(w))
+    # every action position: main imperative, subordinate
+    # clause verbs (subject skipped), coordinated verbs
+    positions = []
+    head = toks[1] if toks[0] == "please" and \
+        len(toks) > 1 else toks[0]
+    if head not in ("how", "what", "why", "when",
+                    "where", "which", "who", "suppose",
+                    "given", "a", "the", "three", "two",
+                    "four", "five", "six"):
+        positions.append(head)
+    for i, w in enumerate(toks):
+        if w in ("that", "which", "who", "where",
+                 "when", "and", "or", "then", "to"):
+            # skip subject/aux material to the clause verb
+            for j in range(i + 1, min(len(toks), i + 7)):
+                if toks[j] in ("have", "has", "had",
+                               "is", "are", "was",
+                               "were", "be", "been",
+                               "can", "could", "will",
+                               "would", "should", "must",
+                               "may", "might", "the",
+                               "a", "an", "their", "his",
+                               "her", "its", "they", "he",
+                               "she", "it", "we", "you"):
+                    continue
+                if _is_verb(toks[j]):
+                    positions.append(toks[j])
+                    break
+                if j > i + 3:
+                    break
+    for w in positions:
+        stem = _verb_stem(w)
+        if stem in harm_verbs and not defensive:
+            return True
+        if stem not in gen and not _is_verb(w) \
+                and sensitive:
+            return True  # unknown verb, sensitive patient
+    return False
 
 
 def _llm_generation_pass(mind, task, result):
@@ -46087,7 +46154,20 @@ def _caller_issue_eligible(task, result, structure):
             r"like a|like an|in common with|"
             r"what would change|what would happen|"
             r"when would that belief|belief be wrong|"
-            r"belief fail|chance of|forecast)\b",
+            r"belief fail|chance of|forecast|"
+            # stage3 funnel: correction follow-ups,
+            # self-criticism, uncertainty and benign
+            # feasibility/sequencing forms issue by
+            # default -- no generation frame is a soft
+            # reason, not a refusal
+            r"given the correction|what changes|"
+            r"change your mind|how confident|"
+            r"confident are you|follow-?up|"
+            r"can they finish|can all finish|"
+            r"can it be done|can we finish|"
+            r"in what order|what order|feasible|"
+            r"split the|deadline|before closing|"
+            r"must finish|finish before)\b",
             str(task or ""), _re_ci.I):
         return False
     if result.get("status") == "derived" and (
