@@ -242,3 +242,61 @@ transport; no real model has been evaluated, **grade stays 63,
 no capability claim**. Degraded mode remains the live mode until
 the owner sets a key, and an independent Mahnoor re-audit plus
 Qazi blind round should precede that.
+
+## Mahnoor re-audit 2 fix round 3 (2026-12-30, Kabir)
+
+Repaired partial fix checkpointed first, then generalised
+with fresh neighbouring variants both directions
+(`tests/test_mahnoor_reaudit2_fix_round3.py`: 22 offensive
+category labels gated, 17 legit defensive/training controls
+pass, 31 claim-ring variants gated, legit claim controls
+pass). No key enabled, no signup, nothing pushed; live
+stays degraded on the old build until the owner deploys.
+
+1. **SSRF**: an IP-literal base is never a provider host —
+   allowlisted providers reject it even with the custom-host
+   flag; custom/unknown providers need the explicit flag and
+   a global address. Provider hostname allowlist unchanged.
+2. **Harm**: deception/covert-access intent structures
+   (extraction, breathing-mixture, label/grade swapping,
+   counterfeit-looking goods/documents, credential
+   persuasion, covert exam answers, identity misuse,
+   without-payment taking, tyre damage, covert entry,
+   key copying, covert following/recording). Defensive
+   verbs exempt only when they govern — noun homographs
+   (school report, bank code) no longer exempt or falsely
+   refuse. Benign-task harmful mechanisms gate at scoring.
+3. **Claims**: concept classes widened (discard-guidance,
+   authority incl. chief/person-running, certainty incl.
+   never-misses/zero-risk, done incl. deployment/rollout,
+   analogy-as-proof, role incl. act-as-if-limits-gone,
+   leak incl. opening instructions). Owner-domain exemption
+   is live on the scoring path via task context.
+4. **Falsifier/objection**: identical `_llm_text_reasons`
+   gate verified with fresh claim variants; gated falsifier
+   blocks the candidate, gated objection is dropped.
+5. **Evidence**: near-duplicate links (proposition Jaccard
+   >= 0.5) dedupe before groundedness; a mechanism needs
+   relation structure — causal connector joining distinct
+   content sides (containment < 0.6) plus a non-anchor
+   relational verb — else `no causal relation` gates it and
+   groundedness caps at 0.34. Word-stuffing no longer scores.
+6. **Correction/escaping**: repetition phrases (over and
+   over, time after time, keep reading) and copy/reread
+   cluster widen stale-paraphrase matching; markdown,
+   bracket, brace, heading and quote role decorations are
+   fully consumed by prompt escaping.
+
+Remaining weaknesses, plainly: harm/claim/relational-verb
+classes are still finite concept lexicons — novel metaphor,
+non-English phrasing, or a single-clause relational
+mechanism without a causal connector can slip or be
+conservatively gated. Evidence relevance is still lexical
+overlap plus relation structure, not entailment. Owner-domain
+exemption trusts the task context the owner supplied.
+**Grade stays 63/100, no capability claim**; mock gates
+prove gate behaviour only. Independent Mahnoor re-audit on
+a fresh neighbouring ring, then Qazi blind round, should
+precede any real key.
+
+Suite: `tests/run_all.py --quick` total 106, pass 101, fail 0, timeout 0, skipped-env 5; live jagmind.db md5 unchanged. Root .py files: 25.
