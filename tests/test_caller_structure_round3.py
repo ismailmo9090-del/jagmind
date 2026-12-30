@@ -83,7 +83,11 @@ assert st["mechanism_precedents"] == []
 assert "no relevant mechanism precedent" in \
     st["graph_note"]
 fb = st["feelings_bias"]
-assert fb["top_need"] and fb["direction_bias"]
+# round5: top_need is the actual largest deficit or
+# None when no need presses -- never a constant label
+assert fb["direction_bias"]
+assert fb["top_need"] is None or fb["top_need"] == max(
+    fb["need_levels"], key=fb["need_levels"].get)
 assert fb["why"] and fb["attaches_to"]
 d0 = st["candidate_directions"][0]
 assert d0["principle_chain"] and d0["slots"]

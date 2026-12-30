@@ -8386,7 +8386,8 @@ def _compact_feelings_deep(fd):
     if not fd:
         return {}
     out = {k: fd[k] for k in (
-        "needs", "top_deficit", "appraisal", "dominant",
+        "needs", "deficits", "top_deficit", "appraisal",
+        "dominant",
         "mind_wants", "mind_fears", "tone_for_agent")
         if k in fd}
     steering = fd.get("steering") or {}
@@ -40731,6 +40732,29 @@ def _caller_clean_propositions(task):
         return (" ".join(patient), " ".join(recipient),
                 " ".join(adjunct))
 
+    # imperative generation frame: "Choose between...",
+    # "Allocate one pump among...", "Cut the time...",
+    # "Transfer the way ants..." -- the imperative verb
+    # is the predicate and its object phrase the patient.
+    # Without this, decision/allocation/transfer tasks
+    # parsed to zero typed propositions and issuance
+    # silently starved (blind8 silent abstains).
+    _IMP = _llm_stems(
+        "choose decide cut transfer compare arrange "
+        "allocate organise organize keep match forecast "
+        "give propose design invent create plan schedule "
+        "assign distribute share rotate prioritise "
+        "prioritize rank select route sequence balance "
+        "coordinate adapt convert replace substitute "
+        "protect detect teach train warn recover prepare "
+        "suggest recommend evaluate weigh build make "
+        "improve reduce prevent stop help explain")
+    if toks and _llm_canon(toks[0]) in _IMP \
+            and len(toks) >= 3:
+        _pat, _rec, _adj = split_rest(toks[1:])
+        if _pat:
+            add(toks[0], "", _pat, _rec, _adj,
+                status="questioned")
     # what-if / suppose / embedded if condition clause,
     # with its duration as a second typed proposition
     m = _re_cp.search(
@@ -41601,24 +41625,53 @@ def _caller_structure_enrich(mind, task, result,
 
     # --- feelings bias, explained ---
     fd = inner.get("feelings_deep") or {}
-    needs = fd.get("needs") or {}
+    # deficits, not satisfaction levels: fd["needs"] is
+    # satisfaction (safety base highest), so ranking it
+    # made top_need constant "safety" whatever pressed
+    # (blind8 feelings 17/17 safety). Rank the deficit
+    # scale; fall back to the recorded top deficit label
+    # only when no deficit vector rides along.
+    deficits = dict(fd.get("deficits") or {})
+    # task appraisal is part of the felt state: threat in
+    # the ask presses safety, loss grief, blockage rage,
+    # connection care, success seek, play play. Effective
+    # deficit = held state + appraisal pressure, so the
+    # top need varies by task as well as by history and
+    # is never a constant label.
+    _appraisal = fd.get("appraisal") or {}
+    for _dim, _need in (("threat", "safety"),
+                        ("loss", "grief"),
+                        ("blockage", "rage"),
+                        ("connection", "care"),
+                        ("success", "seek"),
+                        ("play", "play")):
+        _val = _appraisal.get(_dim)
+        if isinstance(_val, (int, float)) and _val > 0:
+            deficits[_need] = round(
+                float(deficits.get(_need) or 0.0)
+                + 0.12 * float(_val), 3)
     top = (structure.get("feelings_bias") or {}).get(
         "top_need") or fd.get("top_deficit")
     ranked = sorted(
-        ((k, v) for k, v in needs.items()
+        ((k, v) for k, v in deficits.items()
          if isinstance(v, (int, float))),
         key=lambda kv: -kv[1])[:2]
-    if ranked:
+    if ranked and ranked[0][1] >= 0.005:
         top = ranked[0][0]  # actual largest deficit,
         # not a stale label from another surface
+    elif ranked or not deficits:
+        # every deficit at zero (or no deficit vector):
+        # no need presses; a tie-break label would be a
+        # constant masquerading as a feeling
+        top = None
     _fb_why = "no need deficit recorded"
     if ranked:
         _lvl = float(ranked[0][1])
         _second = (ranked[1][0] + " "
                    + str(round(float(ranked[1][1]), 3))
                    if len(ranked) > 1 else "none")
-        _strength = ("strong" if _lvl >= 0.65 else
-                     "moderate" if _lvl >= 0.45
+        _strength = ("strong" if _lvl >= 0.15 else
+                     "moderate" if _lvl >= 0.05
                      else "weak")
         _fb_why = (
             _strength + " " + str(top) + " deficit "
@@ -41638,6 +41691,44 @@ def _caller_structure_enrich(mind, task, result,
         "note": "bias only: prefer mechanisms "
                 "serving this need; never override "
                 "evidence"}
+    # feelings steer selection, measurably: score the
+    # seeded directions by how directly each serves the
+    # pressing need and present the serving direction
+    # first. Same structure, different deficit state ->
+    # different preferred direction; removing feelings
+    # changes what the caller is steered to develop.
+    _dirs_fb = structure.get("candidate_directions") or []
+    if _dirs_fb and top:
+        def _need_fit(d):
+            unbound = sum(1 for sl in d.get("slots") or []
+                          if sl.get("unbound"))
+            fails = len(d.get("failure_points") or [])
+            adapt = " ".join(d.get("adaptation_points")
+                             or []).lower()
+            prec = 1.0 if d.get("origin") == \
+                "jagmind-precedent" else 0.0
+            return {
+                "safety": fails + 0.5 * prec,
+                "calm": (1.0 if "wall" in adapt else 0.0)
+                        + 0.5 * fails,
+                "seek": unbound + prec,
+                "play": 2.0 * prec + 0.5 * unbound,
+                "care": (1.0 if "agent" in adapt else 0.0)
+                        + 0.5 * fails,
+                "rage": fails + unbound,
+                "grief": prec + (1.0 if structure.get(
+                    "corrections") else 0.0),
+            }.get(top, 0.0)
+        _scored_dirs = sorted(
+            _dirs_fb, key=lambda d: -_need_fit(d))
+        structure["candidate_directions"] = _scored_dirs
+        structure["feelings_bias"][
+            "preferred_direction_id"] = \
+            _scored_dirs[0].get("id")
+        structure["feelings_bias"]["steers"] = (
+            "candidate_directions reordered: "
+            + str(_scored_dirs[0].get("id"))
+            + " first for " + str(top) + " deficit")
 
     # --- numeric derivation JagMind computed ---
     numeric = _numeric_optimum(task)
@@ -44522,11 +44613,23 @@ def _caller_issue_eligible(task, result, structure):
             result.get("new_idea_provenance") or {}
             ).get("demotion_reason"):
         return False
+    import re as _re_ci
     try:
+        # exact-quantity wording blocks issuance only for
+        # a determinate recall/computation with no
+        # decision frame: "decide/forecast/plan how many"
+        # with no stated operands is a generation task
+        # (the caller proposes the deciding mechanism,
+        # gates verify any total), not silent abstention
         if _exact_quantity_ask(task) and not (
                 isinstance(structure, dict)
                 and structure.get("corrections")) and not (
-                len(_llm_quantities(task)) >= 2):
+                len(_llm_quantities(task)) >= 2) and not \
+                _re_ci.search(
+                    r"\b(decide|choose|forecast|estimate|"
+                    r"plan|should|keep|prepare|budget|"
+                    r"order|bake|stock)\b",
+                    str(task or ""), _re_ci.I):
             return False
     except Exception:
         pass
@@ -44538,6 +44641,15 @@ def _caller_issue_eligible(task, result, structure):
             r"should|could|build|make|solve|achieve|"
             r"product|service|system|help|keep|stop|"
             r"teach|learn|double|increase|decrease|"
+            r"arrange|allocate|choose|decide|organise|"
+            r"organize|cut|transfer|match|forecast|"
+            r"compare|give|schedule|assign|distribute|"
+            r"share|rotate|prioritise|prioritize|rank|"
+            r"select|route|sequence|balance|coordinate|"
+            r"adapt|convert|replace|substitute|protect|"
+            r"detect|train|warn|recover|prepare|suggest|"
+            r"recommend|evaluate|weigh|set up|work out|"
+            r"figure out|come up with|trade off|"
             r"like a|like an|in common with|"
             r"what would change|what would happen|"
             r"when would that belief|belief be wrong|"

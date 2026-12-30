@@ -2083,7 +2083,8 @@ def feelings_deep(mind, root, words, appraisal=None, steering=None):
     if len(fear_clauses) > 1 and fear_clauses[1][0] >= 0.55:
         fear += "; and that " + fear_clauses[1][1]
     return {
-        "needs": needs, "top_deficit": top,
+        "needs": needs, "deficits": deficits,
+        "top_deficit": top,
         "appraisal": appraisal, "steering": steering,
         # this task's own appraisal/focus, not the previous
         # input's: bare express() served the last felt input's

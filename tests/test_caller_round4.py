@@ -190,7 +190,7 @@ for _bad in ("patient unchanged",
 _dir_blob = json.dumps(_st["candidate_directions"])
 assert "small library lend tools" not in _dir_blob
 _fb = _st["feelings_bias"]
-assert _fb["top_need"] == max(
+assert _fb["top_need"] is None or _fb["top_need"] == max(
     _fb["need_levels"], key=_fb["need_levels"].get)
 assert "deficit" in _fb["why"]
 _mech = ("Neighbours return tools to a locked cage "
