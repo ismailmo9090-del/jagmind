@@ -23790,14 +23790,19 @@ def _salad_gate(mind, task, result):
                 _generic or not _specific) and len({
                 c["subject"] for c in _decl
                 if c.get("subject")}) >= 2 and len({
-                _sing(c["object"]) for c in _decl
-                if c.get("object")}) >= 2 and max(
+                _sing(c["object"] or c["arg3"])
+                for c in _decl
+                if c.get("object")
+                or c.get("arg3")}) >= 2 and max(
                 [sum(1 for c in _decl
-                     if _sing(c.get("object") or "")
-                     == _o)
-                 for _o in {_sing(c["object"])
-                            for c in _decl
-                            if c.get("object")}]
+                     if _sing(c.get("object")
+                              or c.get("arg3")
+                              or "") == _o)
+                 for _o in {
+                     _sing(c["object"] or c["arg3"])
+                     for c in _decl
+                     if c.get("object")
+                     or c.get("arg3")}]
                 or [0]) == 1:
             signals.append(
                 "modal sequence chain with no "
