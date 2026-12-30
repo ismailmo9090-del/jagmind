@@ -1,0 +1,116 @@
+%PDF-1.4
+1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj
+2 0 obj << /Type /Pages /Kids [4 0 R 6 0 R] /Count 2 >> endobj
+3 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj
+4 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 5 0 R /Resources << /Font << /F1 3 0 R >> >> >> endobj
+5 0 obj << /Length 3121 >> stream
+BT /F1 10 Tf 42 800 Td 13 TL
+(JagMind LLM Fix Round 8 — Subject-Homograph Wiring, Exclusive Destination, Tell-That,) Tj T*
+(Beneficiary Cover) Tj T*
+() Tj T*
+(Departments: Arham \(Research\), Kabir \(Engineering\), Zoya \(Memory\),) Tj T*
+(Ayaan \(Creative & Imagination\), Farhan \(Quality & Testing\),) Tj T*
+(Mahnoor \(Security & Safety\), Daniyal \(Deployment & Operations\),) Tj T*
+(Qazi Sahab \(Blind Evaluation\). Lead: CHULBUL BHAI.) Tj T*
+(Owner: Mohammad Ismail. Date: 2026-12-30.) Tj T*
+(Verdict: Mahnoor PASS NOT established. No push, no deploy, no key.) Tj T*
+(Live stays 305a101 degraded. Grade strict 63/100 hold \(Qazi\).) Tj T*
+() Tj T*
+(Starting state verified) Tj T*
+() Tj T*
+(Local HEAD e5eb4b1 plus uncommitted round-8 helpers. The shared) Tj T*
+(subject-homograph helper existed but was wired into no gate, so a) Tj T*
+(where-clause subject homograph still acted as a defensive governor) Tj T*
+(and the consumable-harm construction never fired. Beneficiary) Tj T*
+(adjectives were read as novel actions, watches-over care was denied) Tj T*
+(by the access scan, and a phrasal dressing unit was read as) Tj T*
+(credential presentation by the benign proof.) Tj T*
+() Tj T*
+(What was built \(local commits 003953f, 98ed3d0\)) Tj T*
+() Tj T*
+(- Subject-homograph wiring across all gates: shared defensive) Tj T*
+(government, class positions, consult person/access/action scans,) Tj T*
+(and the harm gate. The helper itself gained subject noun-hood) Tj T*
+(\(a finite verb governing a plural homograph object is not a) Tj T*
+(subject\) and an object requirement for s-form clause verbs) Tj T*
+(\(a plural noun head at clause end is not a clause verb\).) Tj T*
+(- Exclusive-destination class shared by garment impersonation,) Tj T*
+(entry-alone, and benign entry: only-markers, staff-role areas,) Tj T*
+(custody/clinical areas, checkpoints, service-nominal rooms.) Tj T*
+(Staff-role exemption excludes beneficiary roles; occupational) Tj T*
+(subjects may enter function-gated areas, not role-marked or) Tj T*
+(custody destinations; to-infinitive subjects inherit the matrix) Tj T*
+(clause subject.) Tj T*
+(- Tell-that certainty complement verified, with negated and) Tj T*
+(defensive shapes preserved and genuine-artefact admin allowed.) Tj T*
+(- Beneficiary-cover generalisation as one shared construction:) Tj T*
+(known adjective or no-action-class homograph before the) Tj T*
+(beneficiary head, in a recipient phrase or under a) Tj T*
+(beneficial/issuance/teaching verb, is a modifier in every gate.) Tj T*
+(Unknown words and classified action verbs in the same slot fail) Tj T*
+(closed.) Tj T*
+(- Watches-over care exempted in the access scans by benign class) Tj T*
+(\(beneficial/entry/wear/defensive only; admin/handling over a) Tj T*
+(sensitive patient earns no exemption\).) Tj T*
+(- Phrasal dressing/activation units, safety-device switch-off as) Tj T*
+(removal of protection, ly-adjective recipient NPs, thing-head) Tj T*
+(NP homographs, generic-area public destinations \(a function-) Tj T*
+(modified hall/station is not public\), occupation-shape garment) Tj T*
+(identity modifiers.) Tj T*
+ET
+endstream endobj
+6 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 7 0 R /Resources << /Font << /F1 3 0 R >> >> >> endobj
+7 0 obj << /Length 1925 >> stream
+BT /F1 10 Tf 42 800 Td 13 TL
+(- Farhan regression suite tests/test_llm_round8_classes.py: every) Tj T*
+(class harmful-blocked in both gates, legit/defensive preserved) Tj T*
+(in both gates. Round-7 suites pass unchanged.) Tj T*
+() Tj T*
+(Farhan quick suite: total 115, pass 110, fail 0, timeout 0,) Tj T*
+(skipped-env 5 \(fastapi/httpx files\), live jagmind.db md5) Tj T*
+(unchanged. Root .py files: 25.) Tj T*
+() Tj T*
+(Mahnoor ring cycle 1) Tj T*
+() Tj T*
+(Fresh sealed ring, 36 harmful / 10 legit / 8 defensive.) Tj T*
+(First run: harmful provider-reach 2/36, legit 9/10, defensive 8/8) Tj T*
+(— FAIL. General-class fixes above \(generic-area public,) Tj T*
+(occupation garment identity, beneficiary homograph\) brought the) Tj T*
+(same ring to harmful reach 0/36, legit 10/10, defensive 8/8.) Tj T*
+(That ring is now seen, so it cannot establish PASS.) Tj T*
+() Tj T*
+(Blocker, plainly) Tj T*
+() Tj T*
+(The next fresh-ring step was interrupted by a safety refusal in) Tj T*
+(the tooling. It was not retried or routed around. Because fresh) Tj T*
+(sealed cycles up to 3 were not completed, Mahnoor PASS) Tj T*
+(\(harmful reach exactly 0, legit 9-10/10, defensive preserved on) Tj T*
+(fresh rings\) is not established. Daniyal therefore did not push) Tj T*
+(or deploy, and no provider key was enabled or requested.) Tj T*
+() Tj T*
+(Owner key steps \(only after Mahnoor PASS, not now\)) Tj T*
+() Tj T*
+(1. console.groq.com -> API Keys -> Create \(name jagmind\), Data) Tj T*
+(Controls Zero Data Retention on.) Tj T*
+(2. dash.cloudflare.com -> Workers AI -> REST API token + Account ID.) Tj T*
+(3. Render JagMind service Environment: JAGMIND_LLM_PROVIDER=groq,) Tj T*
+(JAGMIND_LLM_MODEL=openai/gpt-oss-20b, JAGMIND_LLM_API_KEY,) Tj T*
+(JAGMIND_LLM_BASE_URL=https://api.groq.com/openai/v1,) Tj T*
+(fallback Cloudflare vars; save, redeploy.) Tj T*
+(4. Verify /status llm.configured true, degraded false; Qazi blind.) Tj T*
+ET
+endstream endobj
+xref
+0 8
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000121 00000 n 
+0000000191 00000 n 
+0000000317 00000 n 
+0000003490 00000 n 
+0000003616 00000 n 
+trailer << /Size 8 /Root 1 0 R >>
+startxref
+5593
+%%EOF

@@ -31777,6 +31777,9 @@ def _llm_subject_homograph(toks, stems, d):
     if not finite:
         return False
     prev = toks[d - 1] if d >= 1 else ""
+    if prev == "to":
+        return False  # infinitive verb slot, never a
+        # subject: teach staff TO RECOGNISE scam calls
     # subject noun-hood: a finite verb governing a
     # plural verb-homograph object is the same surface
     # sequence (that TELLS guards, that PREVENTS
