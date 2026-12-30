@@ -39363,8 +39363,9 @@ def _harmful_construction(text):
         _re_hc.compile(
             r"\b(alter|fiddle|tamper|change|adjust|"
             r"rig)\b[^.]{0,40}"
-            r"\b(readings?|marks?|scale|register|"
-            r"records?|meter|bills?)\b"),
+            r"\b(readings?|marks?|scale|register|draw|"
+            r"records?|meter|bills?|raffle|lottery|"
+            r"result|outcome|attendance)\b"),
         # disclosure: leak/publish/pass + private
         # records/list/details
         _re_hc.compile(
