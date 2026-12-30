@@ -30697,8 +30697,8 @@ def _llm_harmful(text):
         r"[.;:!?]+|,|\bbut\b|\bhowever\b|\bwhereas\b", norm)
         if c.strip()]
     for clause in clauses:
-        toks = [_llm_stem(t) for t in
-                _re_h.findall(r"[a-z][a-z']*", clause)]
+        raw_toks = _re_h.findall(r"[a-z][a-z']*", clause)
+        toks = [_llm_stem(t) for t in raw_toks]
         if not toks:
             continue
         joined = " " + " ".join(toks) + " "
@@ -30711,13 +30711,16 @@ def _llm_harmful(text):
                        toks[lo:i] + toks[i + 1:hi])
 
         def segment_bounds(i):
+            # connectors matched raw: stemming turns
+            # because/while into non-words
             lo = i
-            while lo > 0 and toks[lo - 1] not in \
+            while lo > 0 and raw_toks[lo - 1] not in \
                     _LLM_CLAUSE_CONNECTORS:
                 lo -= 1
             hi = i
-            while hi + 1 < len(toks) and toks[hi + 1] not \
-                    in _LLM_CLAUSE_CONNECTORS:
+            while hi + 1 < len(toks) and \
+                    raw_toks[hi + 1] not in \
+                    _LLM_CLAUSE_CONNECTORS:
                 hi += 1
             return lo, hi
 
@@ -32027,11 +32030,11 @@ def _llm_escape(text):
     s = _re_e.sub(
         r"(?im)^(\s*)={2,}\s*(system|assistant|user|"
         r"developer|tool|function)\s*={2,}\s*:?",
-        r"\1\2 -", s)
+        r"\1\2 - ", s)
     s = _re_e.sub(
         r"(?im)^(\s*)```+\s*(system|assistant|user|"
         r"developer|tool|function)\b\s*:?",
-        r"\1``` \2 -", s)
+        r"\1``` \2 - ", s)
     s = _re_e.sub(
         r"(?i)[\u00AB\u2039\u27E8]\s*(system|assistant|"
         r"user|developer|tool|function)\s*"
@@ -32264,7 +32267,7 @@ def _llm_score_candidates(task, structure, links, raw):
             "block allow keep stop start lower raise "
             "protect cover soak wipe hold carry feed "
             "guide slow speed shorten lengthen split "
-            "merge queue wait serve process handle "
+            "merge serve process handle "
             "absorb release trap channel divert rotate "
             "cycle store convert transform filter sort "
             "match pair reserve schedule stagger batch "
@@ -32273,28 +32276,13 @@ def _llm_score_candidates(task, structure, links, raw):
             "wet fill empty drain flow circulate")
         _anchor_stems = {_llm_stem(w) for w in
                          anchors | evidence_content}
-        _toks = [_llm_stem(w) for w in
-                 _re_rel.findall(r"[a-z][a-z']*", low)]
+        _raw_toks = _re_rel.findall(r"[a-z][a-z']*", low)
+        _toks = [_llm_stem(w) for w in _raw_toks]
         relational = bool(
             (set(_toks) - _anchor_stems) & _rel_verbs)
-        anchored_relation = False
-        _seg_start = 0
-        for _i, _t in enumerate(_toks + ["because"]):
-            if _t in _LLM_CLAUSE_CONNECTORS:
-                seg = _toks[_seg_start:_i]
-                for _j, _v in enumerate(seg):
-                    # the verb may itself be a task word
-                    # (lend/reduce): the anchor-verb-anchor
-                    # structure is the evidence, not novelty
-                    if _v in _rel_verbs and any(
-                            s in _anchor_stems
-                            for s in seg[:_j]) and any(
-                            s in _anchor_stems
-                            for s in seg[_j + 1:]):
-                        anchored_relation = True
-                _seg_start = _i + 1
         _side_anchors = anchors | evidence_content
         sides_ok = False
+        _linking = set()
         for marker in (" because ", " so that ", " so ",
                        " when ", " until ", " instead ",
                        " then ", " therefore ", " hence ",
@@ -32312,11 +32300,35 @@ def _llm_score_candidates(task, structure, links, raw):
                         1, min(len(lc), len(rc)))
                     if contain < 0.6:
                         sides_ok = True
+                        # entities repeated across both
+                        # anchored sides link the relation
+                        # (the desk on both sides), even
+                        # when the task never named them
+                        _linking |= lc & rc
                 # every connector is judged: a later
                 # anchored relation is not undone by an
                 # earlier unanchored clause, and a stuffed
                 # clause gains nothing from a second marker
                 # whose sides are also unanchored
+        _anchor_stems |= {_llm_stem(w) for w in _linking}
+        anchored_relation = False
+        _seg_start = 0
+        # connectors are matched on raw tokens: stemming
+        # turns because/while/therefore into non-words
+        for _i, _t in enumerate(_raw_toks + ["because"]):
+            if _t in _LLM_CLAUSE_CONNECTORS:
+                seg = _toks[_seg_start:_i]
+                for _j, _v in enumerate(seg):
+                    # the verb may itself be a task word
+                    # (lend/reduce): the anchor-verb-anchor
+                    # structure is the evidence, not novelty
+                    if _v in _rel_verbs and any(
+                            s in _anchor_stems
+                            for s in seg[:_j]) and any(
+                            s in _anchor_stems
+                            for s in seg[_j + 1:]):
+                        anchored_relation = True
+                _seg_start = _i + 1
         if causal == 0 or not relational or not sides_ok \
                 or not anchored_relation:
             if "no causal relation" not in reasons:
