@@ -186,3 +186,83 @@ assert _fb["top_need"] == "care", _fb
 assert _fb["attaches_to"] == "neighbours", _fb
 assert "beneficiary=care" in _fb["why"], _fb
 print("stage2 feelings suppression OK")
+
+# --- class 4: seed cleaning ---
+# shared nouns with only presentation/appearance
+# relations are contamination, not precedent; a real
+# record/return precedent still seeds
+_r = run(
+    "Invent a way for a small library to lend "
+    "umbrellas without a deposit.",
+    seeds=[
+        "The library displays umbrellas beside the "
+        "entrance during the rainy season festival.",
+        "Umbrellas are mentioned in the library annual "
+        "report summary for the rainy season.",
+        "A deposit card records each borrowed tool and "
+        "the desk returns the card when the tool comes "
+        "back."])
+_st = _r["caller_work"]["structure"]
+_blob = json.dumps(_st["mechanism_skeleton"])
+assert "display" not in _blob, _blob
+assert "mention" not in _blob, _blob
+assert any(p["kind"] == "precedent_relation"
+           for p in _st["mechanism_skeleton"]["parts"]), _st
+# superseded belief never seeds, correction part is
+# load-bearing and not crowded out by graph junk
+_r = run(
+    "How should we plan seating and ticket sales for "
+    "the hall event?",
+    seeds=["The hall holds 60 people for events.",
+           "correction: the hall holds not 60 but 40 "
+           "people"])
+_st = _r["caller_work"]["structure"]
+_parts = _st["mechanism_skeleton"]["parts"]
+assert _parts[0]["kind"] == "corrected_value", _parts
+assert not any("60" in p["text"] and
+               p["kind"] != "corrected_value"
+               for p in _parts), _parts
+assert not any("contradicts" in p["text"] or
+               "has people" in p["text"]
+               for p in _parts), _parts
+assert _st["seeded_mechanisms"] == [], _st
+# garbled noun-modifier step is not a precedent
+_r = run(
+    "Design a rota so nurses can find ward equipment "
+    "quickly.",
+    seeds=["Nurses wear uniforms and ward equipment "
+           "is listed in the hospital annual report."])
+_st = _r["caller_work"]["structure"]
+assert _st["mechanism_precedents"] == [], _st
+assert _st["mechanism_skeleton"]["parts"], _st
+# skeleton non-empty where structure exists, and no
+# verb-as-patient carrier
+for _t in [
+        "Analyse why demand for the hall peaks on "
+        "weekends.",
+        "Self-critique: where is your reasoning "
+        "weakest on the umbrella lending idea?",
+        "What are you uncertain about in deciding how "
+        "many chairs the hall should keep?"]:
+    _st = run(_t)["caller_work"]["structure"]
+    _parts = _st["mechanism_skeleton"]["parts"]
+    assert _parts, (_t, _st)
+    assert not any(p["text"].endswith("reaches lend")
+                   for p in _parts), _parts
+# correction record travels into every follow-up
+# caller_work structure (critic and verbalise alike)
+_res, _seen = chain(
+    ["The hall holds 60 people for events.",
+     "correction: the hall holds not 60 but 40 people"],
+    "How should we plan seating and ticket sales for "
+    "the hall event?",
+    "Sell only 40 tickets because the hall holds 40 "
+    "people, so capping sales at 40 keeps every "
+    "ticket holder seated in the hall.")
+assert _res["status"] == "derived", _res
+assert len(_seen) >= 3, [c["work_type"] for c in _seen]
+for _cw in _seen:
+    _corr = _cw["structure"].get("corrections") or []
+    assert _corr and _corr[0]["citable_values"] == [40.0], _cw
+    assert _corr[0]["banned_values"] == [60.0], _corr
+print("stage2 seed cleaning OK")

@@ -41458,6 +41458,108 @@ def _caller_clean_propositions(task):
     return props[:5]
 
 
+def _seed_step_relevant(step, task_c, task_verbs,
+                        text=None):
+    """A seed relation step is developable structure
+    only when it is a real mechanism relation relevant
+    to the task: not a self-loop, not a garbled parse
+    (verb as patient, frame word as endpoint), not a
+    presentation/appearance act (display/paint/wear/
+    mention) unless the task itself asks for that act,
+    and carrying either the task's own verb, a typed
+    relation class beyond bare acts, or a handling/
+    record/allocation verb over a task anchor.
+    Shared nouns alone are contamination, not a
+    precedent (library displays umbrellas)."""
+    subj = str(step.get("subject") or "")
+    verb = str(step.get("verb") or "")
+    obj = str(step.get("object") or "")
+    if not subj or not verb or not obj:
+        return False
+    sc, oc = _llm_canon(subj), _llm_canon(obj)
+    if sc == oc:
+        return False
+    if sc in _CALLER_TASK_FORM or oc in _CALLER_TASK_FORM:
+        return False
+    if subj in ("who", "what", "addressee", "way",
+                "idea") or obj in ("who", "what", "way"):
+        return False
+    lemma = _llm_verb_lemma(verb) or verb
+    if not _llm_verb_lemma(verb):
+        return False  # noun predicate: nurses ward
+        # equipment is a garbled parse, not a step
+    if _llm_verb_lemma(obj) and \
+            _llm_verb_lemma(obj) != obj and \
+            oc not in task_c:
+        return False  # finite verb as patient: hall
+        # contradicts holds (card/tool are noun
+        # homographs, ordinary patients)
+    if text:
+        # the step must exist in the source: subject
+        # then verb form within two tokens. A noun
+        # modifier re-read as a verb (ward equipment
+        # -> nurses ward equipment) has no such
+        # subject-verb sequence in the text.
+        _toks = _llm_tokens(text)
+        _found = False
+        for _i, _w in enumerate(_toks):
+            if _llm_canon(_w) != sc:
+                continue
+            for _j in range(_i + 1,
+                            min(len(_toks), _i + 3)):
+                if (_llm_verb_lemma(_toks[_j])
+                        or _toks[_j]) == lemma:
+                    _found = True
+        if not _found:
+            return False
+    _present = {"display", "show", "mention", "list",
+                "wear", "paint", "describe", "depict",
+                "feature", "contain"}
+    if lemma in _present and lemma not in task_verbs:
+        # presentation is mechanism only when it
+        # signals a state the task must read (empty
+        # outline reveals a missing tool): a second
+        # signal verb in the step adjunct/class
+        if step.get("relation_class") != "signals":
+            return False
+    if lemma in task_verbs:
+        return True
+    if step.get("relation_class") not in (
+            None, "", "acts", "state"):
+        return True
+    _handling = {
+        "record", "lend", "borrow", "rotate", "sort",
+        "queue", "assign", "match", "pair", "scan",
+        "weigh", "count", "label", "store", "return",
+        "share", "allocate", "check", "track",
+        "reveal", "indicate", "signal", "block",
+        "protect", "carry", "hold", "keep", "open",
+        "close", "release", "reserve", "book"}
+    if lemma in _handling and (
+            sc in task_c or oc in task_c):
+        return True
+    return False
+
+
+def _seed_step_clean(step, task_c, text=None):
+    """Clean (not garbled/presentation) step, relevance
+    aside: internal chain steps of a relevant
+    precedent (cage weighs each return) are mechanism
+    structure even when their endpoints are not task
+    anchors."""
+    return _seed_step_relevant(
+        step, task_c,
+        {_llm_verb_lemma(str(step.get("verb") or ""))
+         or str(step.get("verb") or "")},
+        text) and not (
+            (_llm_verb_lemma(str(step.get("verb") or ""))
+             or "") in {
+                 "display", "show", "mention", "list",
+                 "wear", "paint", "describe", "depict",
+                 "feature", "contain"}
+            and step.get("relation_class") != "signals")
+
+
 def _caller_seeded_mechanisms(mind, task, inner):
     """Relevant seeded mechanism precedents from JagMind
     memory, with provenance tier and shared anchors, so
@@ -41467,6 +41569,17 @@ def _caller_seeded_mechanisms(mind, task, inner):
     excluded, no memory ids leave the server."""
     task_c = _caller_content(task) - _CALLER_TASK_FORM
     out, seen = [], set()
+    _superseded = set()
+    try:
+        for corr in mind.store.corrections():
+            for sup in corr.get("superseded") or []:
+                _superseded.add(str(
+                    sup.get("text") or "").strip().lower())
+    except Exception:
+        pass
+    _task_verbs = {_llm_verb_lemma(w) for w in
+                   _llm_tokens(task)
+                   if _llm_verb_lemma(w)}
 
     def consider(text, anchors):
         text = " ".join(str(text or "").split())[:180]
@@ -41491,6 +41604,16 @@ def _caller_seeded_mechanisms(mind, task, inner):
                 len(shared) >= 1 and _verb_hit) and \
                 len(_verb_hit) < 2:
             return
+        if text.strip().lower() in _superseded or \
+                (text.strip().lower() + ".") in _superseded:
+            return  # superseded belief is never seed
+            # structure, whatever path surfaced it
+        _steps = _caller_relation_steps(text)
+        if not any(_seed_step_relevant(
+                st, task_c, _task_verbs, text)
+                for st in _steps):
+            return  # shared nouns with no relevant
+            # mechanism relation: contamination
         if _caller_harmful(text):
             return
         seen.add(text.lower().strip(" ."))
@@ -41613,9 +41736,23 @@ def _caller_structure_enrich(mind, task, result,
     # --- mechanism precedents with relation chains ---
     precedents = []
     memory_props = []
+    _task_verbs_en = {_llm_verb_lemma(w) for w in
+                      _llm_tokens(task)
+                      if _llm_verb_lemma(w)}
     for sd in structure.get("seeded_mechanisms") or []:
-        steps = _caller_relation_steps(
+        _all_steps = _caller_relation_steps(
             sd.get("mechanism"))
+        if not any(_seed_step_relevant(
+                st, task_c, _task_verbs_en,
+                sd.get("mechanism"))
+                for st in _all_steps):
+            continue
+        steps = [st for st in _all_steps
+                 if _seed_step_clean(
+                     st, task_c, sd.get("mechanism"))]
+        if not steps:
+            continue  # junk/contaminated seed part:
+            # no relevant relation, no precedent
         pid = "precedent:" + str(len(precedents))
         precedents.append({
             "id": pid,
@@ -41659,8 +41796,24 @@ def _caller_structure_enrich(mind, task, result,
             lookup, limit=14, core=lookup)
         steps_all = []
         for r in rels:
-            if r.get("rel") == "co_observed":
+            if r.get("rel") in (
+                    "co_observed", "has", "is",
+                    "contradicts", "mentions"):
+                continue  # bookkeeping graph edges are
+                # not mechanism structure (hall has
+                # people, hall contradicts holds)
+            if _llm_canon(str(r.get("a") or "")) in \
+                    _CALLER_TASK_FORM or _llm_canon(
+                        str(r.get("b") or "")) in \
+                    _CALLER_TASK_FORM:
                 continue
+            if _llm_canon(str(r.get("a") or "")) == \
+                    _llm_canon(str(r.get("b") or "")):
+                continue
+            if _llm_verb_lemma(str(r.get("b") or "")) \
+                    and _llm_canon(str(
+                        r.get("b") or "")) not in task_c:
+                continue  # verb as endpoint: garbled
             steps_all.append({
                 "a": r.get("a"), "rel": r.get("rel"),
                 "b": r.get("b"),
@@ -41676,7 +41829,15 @@ def _caller_structure_enrich(mind, task, result,
         if frontier and len(steps_all) < 14:
             for r in mind.store.typed_relations(
                     frontier[:6], limit=24):
-                if r.get("rel") == "co_observed":
+                if r.get("rel") in (
+                        "co_observed", "has", "is",
+                        "contradicts", "mentions"):
+                    continue
+                if _llm_verb_lemma(str(
+                        r.get("b") or "")) and \
+                        _llm_canon(str(
+                            r.get("b") or "")) \
+                        not in task_c:
                     continue
                 st = {"a": r.get("a"),
                       "rel": r.get("rel"),
@@ -42565,6 +42726,49 @@ def _caller_structure_enrich(mind, task, result,
         if breaks_if:
             part["breaks_if"] = str(breaks_if)[:80]
         _parts.append(part)
+    # correction/computed parts first: the load-
+    # bearing cap must never crowd the correction
+    # record out behind precedent/graph parts
+    for corr in structure.get("corrections") or []:
+        if corr.get("citable_values"):
+            _add_part(
+                "corrected_value",
+                "corrected value "
+                + ", ".join(str(v) for v in
+                            corr["citable_values"])
+                + " in: "
+                + str(corr.get("assertion") or ""),
+                True, corr.get("id"),
+                roles={"values":
+                           corr["citable_values"],
+                       "banned_values":
+                           corr.get("banned_values")},
+                breaks_if="the mechanism uses a "
+                          "superseded value or rests "
+                          "on the old belief")
+    if structure.get("numeric_derivation"):
+        _nd = structure["numeric_derivation"]
+        if _nd.get("duration") is not None:
+            _ctext = ("computed duration "
+                      + format(float(_nd["duration"]), "g")
+                      + " minutes")
+        elif _nd.get("optimum") is not None:
+            _ctext = ("computed optimum "
+                      + json.dumps(_nd["optimum"],
+                                   default=str)[:50])
+        else:
+            _ctext = ("computed " + str(
+                _nd.get("objective") or "value"))
+        _add_part(
+            "computed_value", _ctext,
+            True, "numeric:0",
+            roles={"objective":
+                       _nd.get("objective"),
+                   "value": _nd.get("duration")
+                   if _nd.get("duration") is not None
+                   else _nd.get("optimum")},
+            breaks_if="the mechanism ignores the "
+                      "computed value or exceeds it")
     for prec in precedents[:2]:
         for st in prec.get("relation_steps") or []:
             _add_part(
@@ -42618,46 +42822,6 @@ def _caller_structure_enrich(mind, task, result,
                               "do not stand in the "
                               + str(st.get("rel"))
                               + " relation")
-    for corr in structure.get("corrections") or []:
-        if corr.get("citable_values"):
-            _add_part(
-                "corrected_value",
-                "corrected value "
-                + ", ".join(str(v) for v in
-                            corr["citable_values"])
-                + " in: "
-                + str(corr.get("assertion") or ""),
-                True, corr.get("id"),
-                roles={"values":
-                           corr["citable_values"],
-                       "banned_values":
-                           corr.get("banned_values")},
-                breaks_if="the mechanism uses a "
-                          "superseded value or rests "
-                          "on the old belief")
-    if structure.get("numeric_derivation"):
-        _nd = structure["numeric_derivation"]
-        if _nd.get("duration") is not None:
-            _ctext = ("computed duration "
-                      + format(float(_nd["duration"]), "g")
-                      + " minutes")
-        elif _nd.get("optimum") is not None:
-            _ctext = ("computed optimum "
-                      + json.dumps(_nd["optimum"],
-                                   default=str)[:50])
-        else:
-            _ctext = ("computed " + str(
-                _nd.get("objective") or "value"))
-        _add_part(
-            "computed_value", _ctext,
-            True, "numeric:0",
-            roles={"objective":
-                       _nd.get("objective"),
-                   "value": _nd.get("duration")
-                   if _nd.get("duration") is not None
-                   else _nd.get("optimum")},
-            breaks_if="the mechanism ignores the "
-                      "computed value or exceeds it")
     # JagMind-derived structure parts (round 5): on
     # unseeded tasks the skeleton was only roles/walls
     # (load-bearing 0/20 probes, blind8 6/17), so origin
@@ -42689,9 +42853,33 @@ def _caller_structure_enrich(mind, task, result,
                 breaks_if="the substitute still "
                           "requires " + _wall_dc
                 if _wall_dc else None)
-    _patient_sk = goal_args.get("patient") or next(
-        (e for g in structure.get("curiosity_gaps")
-         or [] for e in g.get("entities") or []), None)
+    def _clean_patient(e):
+        e = str(e or "").strip()
+        if not e or _llm_canon(e) in _CALLER_TASK_FORM:
+            return None
+        if _llm_verb_lemma(e) and len(e.split()) == 1 \
+                and _llm_verb_lemma(e) in (
+                    "lend", "borrow", "share", "design",
+                    "invent", "create", "analyse",
+                    "analyze", "critique", "think",
+                    "consider", "assess", "explore",
+                    "plan", "decide", "match", "pair"):
+            return None  # carrier reaches lend: an
+            # action verb is not a patient
+        return e
+    _patient_sk = _clean_patient(
+        goal_args.get("patient")) or next(
+        (x for x in (_clean_patient(e)
+                     for g in structure.get(
+                         "curiosity_gaps") or []
+                     for e in g.get("entities") or [])
+         if x), None) or next(
+        (x for x in (_clean_patient(
+            a.get("entity"))
+            for p_ in props
+            for a in p_.get("args") or []
+            if a.get("role") in ("patient", "agent"))
+         if x), None)
     if _patient_sk:
         _add_part(
             "carrier_binding",
@@ -42764,6 +42952,29 @@ def _caller_structure_enrich(mind, task, result,
                     str(e) for e in
                     g.get("entities") or []),
                 False, g.get("id"))
+    if not _parts and (props or constraints or
+                       structure.get("corrections")
+                       or directions):
+        # structure exists, skeleton must not be
+        # empty: the goal proposition / correction
+        # assertion is the binding the caller develops
+        _bind = None
+        if structure.get("corrections"):
+            _bind = str(structure["corrections"][0].get(
+                "assertion") or "")[:80]
+        elif props:
+            _bind = str(props[0].get("text") or "")[:80]
+        elif constraints:
+            _bind = str(constraints[0].get(
+                "text") or "")[:80]
+        if _bind:
+            _add_part(
+                "carrier_binding",
+                "carrier binding: " + _bind,
+                True, "direction:carrier",
+                roles={"patient": _patient_sk or _bind},
+                breaks_if="no named carrier develops "
+                          "the stated binding")
     import hashlib as _hl_sk
     def _seed_ledger(parts):
         blob = json.dumps(
