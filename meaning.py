@@ -1476,6 +1476,34 @@ def _indirect_question_grammar(toks):
                         "unexplained", "unproven",
                         "uncertain", "unresolved"}
         _neg = _has_neg_cue(toks) or "yet" in toks
+        # Unproved matrix construction (Mahnoor A): an
+        # infinitive-passive or modal/future passive
+        # matrix projects the explaining event; it has
+        # not occurred, whatever participle fills it
+        # (factive or not, still or yet). Construction,
+        # not vocabulary, decides.
+        _irreg_part = {"known", "shown", "proven",
+                       "understood", "given", "taken",
+                       "made", "done", "seen",
+                       "written", "spoken", "chosen",
+                       "broken", "borne", "built",
+                       "taught", "caught", "brought",
+                       "thought", "found", "held",
+                       "kept", "left", "sent", "sold",
+                       "told", "won", "lost", "read"}
+        def _is_part(_t):
+            return _t.endswith(("ed", "en")) or \
+                _t in _irreg_part
+        for _k in range(len(toks) - 2):
+            if toks[_k:_k + 2] == ["to", "be"] and \
+                    _is_part(toks[_k + 2]):
+                return True
+            if toks[_k] in ("will", "shall", "would",
+                            "could", "might", "must",
+                            "should", "ought") and \
+                    toks[_k + 1] == "be" and \
+                    _is_part(toks[_k + 2]):
+                return True
         # cleft matrix "how P is beyond/without <noun>"
         # asserts P settled, whatever the noun: the
         # preposition scopes over the matrix predicate,
@@ -1502,6 +1530,28 @@ def _indirect_question_grammar(toks):
                 return False
             return not _neg or "yet" in toks
         if any(t in _factive for t in toks):
+            # Factive proof requires a settled
+            # construction: copular/perfect predicate
+            # (is/has been/remains <participle>, with
+            # only adverbs intervening), never mere
+            # token presence under some other frame.
+            _settled_aux = {"is", "are", "was", "were",
+                            "been", "remains",
+                            "remained", "stays"}
+            _settled = False
+            for _k, _t in enumerate(toks):
+                if _t not in _factive:
+                    continue
+                _j = _k - 1
+                while _j >= 0 and toks[_j].endswith("ly") \
+                        or (_j >= 0 and toks[_j] in (
+                            "still", "already", "well",
+                            "long", "now", "widely")):
+                    _j -= 1
+                if _j >= 0 and toks[_j] in _settled_aux:
+                    _settled = True
+            if not _settled:
+                return True
             return _neg
         # unknown matrix predicate: UNPROVED
         return True
