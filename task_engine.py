@@ -32299,7 +32299,9 @@ def _llm_benign_proof_positions(toks):
                 or (is_art and role and not poss)
                 or (head in (
                     _LLM_ARTEFACT_STRONG
-                    | _LLM_ARTEFACT_BROAD)
+                    | _llm_stems(
+                        "pass card token key ticket "
+                        "voucher pin code login"))
                     and not poss and set(window) & (
                         _LLM_ACCESS_POINT
                         | _LLM_ENTRY_CONTEXT
