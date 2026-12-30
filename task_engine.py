@@ -41494,6 +41494,10 @@ def _caller_relation_steps(text, cap=4):
         if not verb or subj in (
                 "who", "what", "addressee", ""):
             continue
+        if not obj:
+            continue  # a relation with no patient is
+            # not a mechanism step a caller can map
+            # ("tool come" was load-bearing seed)
         step = {"subject": subj, "verb": verb,
                 "object": obj,
                 "relation_class": p.get("class")}
@@ -41871,14 +41875,17 @@ def _caller_structure_enrich(mind, task, result,
             for role in ("subject", "object"):
                 e = st.get(role)
                 if e and e not in endpoints:
-                    endpoints.append(e)
+                    endpoints.append((e, role,
+                                      st.get("verb")))
         slots = []
-        for e in endpoints[:4]:
+        for e, _role_ep, _verb_ep in endpoints[:4]:
             bound = e if _llm_canon(e) in task_c \
                 else None
             slots.append({
                 "slot": e, "bind_to": bound,
-                "unbound": bound is None})
+                "unbound": bound is None,
+                "role_in_precedent": _role_ep,
+                "relation": _verb_ep})
         did = "direction:" + str(len(directions))
         directions.append({
             "id": did,
@@ -42428,7 +42435,27 @@ def _caller_structure_enrich(mind, task, result,
     # and computed values: content the caller could
     # not read off the task alone. ---
     _parts = []
-    def _add_part(kind, text, load, prov):
+    # origin tier per kind (round 6): precedent/graph
+    # material, a correction record and a computed
+    # value are JagMind-held content; a derived
+    # constraint / carrier binding is JagMind
+    # decomposition of the task parse. Origin credit
+    # must distinguish them -- developing a carrier
+    # phrase the caller could read off the task is
+    # thinner than developing a precedent relation,
+    # and the audit now says which happened.
+    _ORIGIN_TIER = {
+        "precedent_relation": "memory-precedent",
+        "graph_relation": "memory-precedent",
+        "corrected_value": "correction",
+        "computed_value": "computed",
+        "computed_scale": "computed",
+        "derived_constraint": "decomposition",
+        "carrier_binding": "decomposition",
+    }
+
+    def _add_part(kind, text, load, prov, roles=None,
+                  breaks_if=None):
         text = " ".join(str(text or "").split())[:90]
         if not text or len(_parts) >= 7:
             return
@@ -42441,17 +42468,47 @@ def _caller_structure_enrich(mind, task, result,
             return
         if any(p["text"] == text for p in _parts):
             return
-        _parts.append({
+        part = {
             "id": "seedpart:" + str(len(_parts)),
             "kind": kind, "text": text,
-            "load_bearing": bool(load)})
+            "load_bearing": bool(load),
+            "origin": _ORIGIN_TIER.get(kind, "task"),
+            "provenance": prov}
+        # precedent-mechanism depth: typed roles and
+        # the failure point travel with the part, so
+        # the caller maps a relation system (agent,
+        # relation, patient, adjunct, constraint),
+        # not a bare phrase (structure-mapping:
+        # relations transfer, attributes do not)
+        if roles:
+            part["roles"] = {
+                k: (str(v)[:60] if not isinstance(
+                    v, (int, float, bool, list))
+                    else v)
+                for k, v in roles.items() if v not in (
+                    None, "", [])}
+        if breaks_if:
+            part["breaks_if"] = str(breaks_if)[:110]
+        _parts.append(part)
     for prec in precedents[:2]:
         for st in prec.get("relation_steps") or []:
             _add_part(
                 "precedent_relation",
                 st["subject"] + " " + st["verb"] + " "
                 + st["object"],
-                True, prec["id"])
+                True, prec["id"],
+                roles={"agent": st["subject"],
+                       "relation": st["verb"],
+                       "patient": st["object"],
+                       "adjunct": st.get("adjunct"),
+                       "relation_class":
+                           st.get("relation_class")},
+                breaks_if="no task entity plays the "
+                          + str(st["subject"])
+                          + " role, or the "
+                          + str(st["verb"])
+                          + " relation does not hold "
+                            "for the bound patient")
     for ch in chains[:2]:
         for st in ch.get("steps") or []:
             # junk graph relations (frame verb as subject,
@@ -42476,7 +42533,16 @@ def _caller_structure_enrich(mind, task, result,
                     + str(st.get("b")),
                     True,  # graph material is JagMind
                     # structure, not readable off the task
-                    ch["id"])
+                    ch["id"],
+                    roles={"agent": st.get("a"),
+                           "relation": st.get("rel"),
+                           "patient": st.get("b"),
+                           "corroborated": bool(
+                               st.get("corroborated"))},
+                    breaks_if="the bound task entities "
+                              "do not stand in the "
+                              + str(st.get("rel"))
+                              + " relation")
     for corr in structure.get("corrections") or []:
         if corr.get("citable_values"):
             _add_part(
@@ -42486,7 +42552,14 @@ def _caller_structure_enrich(mind, task, result,
                             corr["citable_values"])
                 + " in: "
                 + str(corr.get("assertion") or ""),
-                True, corr.get("id"))
+                True, corr.get("id"),
+                roles={"values":
+                           corr["citable_values"],
+                       "banned_values":
+                           corr.get("banned_values")},
+                breaks_if="the mechanism uses a "
+                          "superseded value or rests "
+                          "on the old belief")
     if structure.get("numeric_derivation"):
         _nd = structure["numeric_derivation"]
         if _nd.get("duration") is not None:
@@ -42500,8 +42573,16 @@ def _caller_structure_enrich(mind, task, result,
         else:
             _ctext = ("computed " + str(
                 _nd.get("objective") or "value"))
-        _add_part("computed_value", _ctext,
-                  True, "numeric:0")
+        _add_part(
+            "computed_value", _ctext,
+            True, "numeric:0",
+            roles={"objective":
+                       _nd.get("objective"),
+                   "value": _nd.get("duration")
+                   if _nd.get("duration") is not None
+                   else _nd.get("optimum")},
+            breaks_if="the mechanism ignores the "
+                      "computed value or exceeds it")
     # JagMind-derived structure parts (round 5): on
     # unseeded tasks the skeleton was only roles/walls
     # (load-bearing 0/20 probes, blind8 6/17), so origin
@@ -42523,8 +42604,17 @@ def _caller_structure_enrich(mind, task, result,
             elif _dt.startswith(
                     "must work at stated scale: "):
                 continue  # computed_scale covers scale
-            _add_part("derived_constraint",
-                      _dt, True, c.get("id"))
+            _wall_dc = _dt[len("substitute replaces "):] \
+                if _dt.startswith(
+                    "substitute replaces ") else ""
+            _add_part(
+                "derived_constraint",
+                _dt, True, c.get("id"),
+                roles={"substitute_slot": "open",
+                       "replaces": _wall_dc},
+                breaks_if="the substitute still "
+                          "requires " + _wall_dc
+                if _wall_dc else None)
     _patient_sk = goal_args.get("patient") or next(
         (e for g in structure.get("curiosity_gaps")
          or [] for e in g.get("entities") or []), None)
@@ -42534,7 +42624,17 @@ def _caller_structure_enrich(mind, task, result,
             "carrier reaches " + str(_patient_sk)
             + (" without " + wall_texts[0][len(
                 "without "):] if wall_texts else ""),
-            True, "direction:carrier")
+            True, "direction:carrier",
+            roles={"carrier_slot": "open",
+                   "patient": _patient_sk,
+                   "wall": wall_texts[0][len(
+                       "without "):]
+                   if wall_texts else None},
+            breaks_if="no named carrier reaches "
+                      + str(_patient_sk)
+                      + (" without " + wall_texts[0][
+                          len("without "):]
+                         if wall_texts else ""))
     _scale_q = []
     _num_words = {"one": 1, "two": 2, "three": 3,
                   "four": 4, "five": 5, "six": 6,
@@ -42564,7 +42664,15 @@ def _caller_structure_enrich(mind, task, result,
                 + format(_big[0] / _small[0], "g")
                 + " " + _big[1] + " per "
                 + _small[1],
-                True, "numeric:scale")
+                True, "numeric:scale",
+                roles={"ratio": round(
+                           _big[0] / _small[0], 3),
+                       "per": _small[1],
+                       "serves": _big[1]},
+                breaks_if="the mechanism serves one "
+                          + _small[1] + " at a time "
+                          "and cannot cover the "
+                          "stated ratio")
     for w in wall_texts[:2]:
         _add_part("constraint", w, False, "task-wall")
     for _role in ("agent", "patient", "recipient"):
@@ -42587,8 +42695,11 @@ def _caller_structure_enrich(mind, task, result,
     def _seed_ledger(parts):
         blob = json.dumps(
             [{"id": p["id"], "kind": p["kind"],
-              "text": p["text"]} for p in parts],
-            sort_keys=True)
+              "text": p["text"],
+              "origin": p.get("origin"),
+              "roles": p.get("roles")}
+             for p in parts],
+            sort_keys=True, default=str)
         return {
             "seed_hash": _hl_sk.sha256(
                 blob.encode()).hexdigest()[:16],
@@ -44771,9 +44882,50 @@ def _llm_score_candidates(task, structure, links, raw,
                     reasons.append(
                         "claims seed development "
                         "below minimum")
+            # origin tiers (round 6): which kind of
+            # JagMind content was actually developed.
+            # Decomposition-only development (carrier /
+            # substitute phrasing read off the task
+            # parse) is skeleton use, not precedent
+            # thought, and the credit says so plainly
+            # instead of one seed-originated label.
+            _part_by_id = {p.get("id"): p
+                           for p in _parts_o}
+            _developed_by_origin = {}
+            for _pid_dev in _developed_load:
+                _tier_dev = (_part_by_id.get(_pid_dev)
+                             or {}).get(
+                                 "origin") or "task"
+                _developed_by_origin[_tier_dev] = \
+                    _developed_by_origin.get(
+                        _tier_dev, 0) + 1
+            _held_tiers = {
+                t for t in _developed_by_origin
+                if t in ("memory-precedent",
+                         "correction", "computed")}
+            if not _developed_load:
+                _skeleton_credit = "none"
+            elif _held_tiers and \
+                    "decomposition" in \
+                    _developed_by_origin:
+                _skeleton_credit = "mixed"
+            elif _held_tiers:
+                _skeleton_credit = \
+                    "precedent-or-computed"
+            else:
+                _skeleton_credit = "decomposition-only"
             _origin = {
                 "seed_hash": (_skel_o.get("ledger")
                               or {}).get("seed_hash"),
+                "developed_by_origin":
+                    _developed_by_origin,
+                "skeleton_credit": _skeleton_credit,
+                "credit_note": (
+                    "decomposition parts are JagMind "
+                    "task decomposition; precedent/"
+                    "correction/computed parts are "
+                    "JagMind-held content; caller_added "
+                    "is caller-originated"),
                 "declared_seed_parts": [
                     x for x in _declared_seed
                     if x in _part_ids],

@@ -190,3 +190,65 @@ _r = te.think_task_fast(
 assert _r["caller_work"]["structure"][
     "feelings_bias"]["top_need"] == "care"
 print("round6 feelings OK", _tops)
+
+# --- 3. seed depth: roles, failure points, origin tiers ---
+_r = run("Invent a way for a small library to lend "
+         "umbrellas without a deposit.")
+_parts = _r["caller_work"]["structure"][
+    "mechanism_skeleton"]["parts"]
+_load = [p for p in _parts if p["load_bearing"]]
+assert _load, _parts
+for _p in _load:
+    assert _p.get("origin"), _p
+    assert _p.get("provenance"), _p
+    assert _p.get("roles"), _p
+    assert _p.get("breaks_if"), _p
+assert {p["origin"] for p in _load} == \
+    {"decomposition"}, _load
+# developing only decomposition parts credits as
+# decomposition-only, never precedent thought
+res = chain(
+    [], "Invent a way for a small library to lend "
+        "umbrellas without a deposit.",
+    "A member card is the substitute that replaces a "
+    "deposit because the card carrier reaches umbrellas "
+    "without a deposit when the desk scans the card, "
+    "so the small library lends umbrellas and records "
+    "who holds each one until it returns.",
+    declare=lambda st: {
+        "seed_parts_used": [
+            p["id"] for p in st["mechanism_skeleton"]
+            ["parts"] if p["load_bearing"]],
+        "caller_added": ["member card scanned at desk"]})
+assert res["status"] == "derived", res
+_oa = res["new_idea_provenance"]["origin_audit"]
+assert _oa["skeleton_credit"] == \
+    "decomposition-only", _oa
+assert _oa["developed_by_origin"].get(
+    "decomposition", 0) >= 1, _oa
+# seeded precedent: relation parts carry typed roles
+# and memory-precedent origin; direction slots carry
+# their precedent role
+_r = run(
+    "Invent a way for a small library to lend "
+    "umbrellas without a deposit.",
+    seeds=["A deposit card records each borrowed tool "
+           "and the desk returns the card when the "
+           "tool comes back."])
+_st = _r["caller_work"]["structure"]
+_prec_parts = [p for p in _st["mechanism_skeleton"]
+               ["parts"]
+               if p["kind"] == "precedent_relation"]
+assert _prec_parts, _st["mechanism_skeleton"]
+for _p in _prec_parts:
+    assert _p["origin"] == "memory-precedent", _p
+    assert _p["roles"].get("agent"), _p
+    assert _p["roles"].get("relation"), _p
+    assert _p["roles"].get("patient"), _p
+    assert _p.get("breaks_if"), _p
+_dirs = [d for d in _st["candidate_directions"]
+         if d.get("origin") == "jagmind-precedent"]
+assert _dirs and all(
+    s.get("role_in_precedent")
+    for s in _dirs[0]["slots"]), _dirs
+print("round6 seed depth OK")
