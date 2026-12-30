@@ -21111,10 +21111,39 @@ def _correction_gate(mind, task, result):
             distinctive_all |= (
                 _gate_content(negated) - assert_c)
 
+        # value-only corrections: stale and assertion
+        # share every content word and differ only in a
+        # number/time value (notebook costs 60 -> 45).
+        # Anchor-word overlap then proves nothing; only
+        # the stale value affirmed, without the corrected
+        # value beside it, is stale. A clause carrying
+        # the corrected value applies the correction.
+        _assert_nums_cg = set()
+        for _cl in _re_cg.split(r"[,;]", assertion):
+            if any(w in _cl.lower().split() for w in (
+                    "not", "never", "no")):
+                continue
+            _assert_nums_cg |= {float(v) for v in
+                _re_cg.findall(r"\d+(?:\.\d+)?", _cl)}
+        _stale_nums_cg = set()
+        for _st in stale_texts:
+            _stale_nums_cg |= {float(v) for v in
+                _re_cg.findall(r"\d+(?:\.\d+)?", _st)}
+        _stale_only_nums = _stale_nums_cg - _assert_nums_cg
+
         def _clause_stale(clause):
             tc = _gate_content(clause)
             if len(tc) < 2:
                 return False
+            _cl_nums = {float(v) for v in _re_cg.findall(
+                r"\d+(?:\.\d+)?", clause)}
+            if _cl_nums & _assert_nums_cg and not (
+                    _cl_nums & _stale_only_nums):
+                return False  # corrected value carried
+            if not distinctive_all and not (
+                    _cl_nums & _stale_only_nums):
+                return False  # value-only: anchors alone
+                # never prove the stale value is asserted
             low = " " + clause.lower() + " "
             # the correction itself, or an explicitly
             # negated mention of the old claim beside the
@@ -24429,10 +24458,13 @@ def _salad_gate(mind, task, result):
                     not _b.get("verb"):
                 continue
             if _re_sg.search(
-                    r"\b(?:but|although|whereas|"
+                    r"\b(?:but|although|whereas|while|"
                     r"however|yet|instead)\b",
                     _b["seg"].lower()):
-                continue
+                continue  # contrast-marked reversal:
+                # thanked field grows while silent
+                # field fails is the mechanism, not
+                # a shuffled chain
             _shared = (
                 {_sing(_a["object"])}
                 if _a.get("object") else set()) & \
@@ -24751,6 +24783,30 @@ def _salad_gate(mind, task, result):
                 "connective or outcome clause")
     bound_targets = [c for c in clauses
                      if _task_bound(c)]
+    # weak-signal tolerance: isolated/fragment/entity-
+    # noun-as-verb are single-clause parser readings.
+    # When they are the ONLY signals and the headline
+    # is a multi-clause causal mechanism bound to the
+    # task in most clauses, demoting kills correct
+    # mechanisms for one misread clause (a coordinated
+    # noun phrase, a possessive subject). Salad shapes
+    # carry strong signals beside these and still
+    # demote; the weak readings stay on provenance.
+    _weak_prefixes = ("isolated clause",
+                      "fragment clause",
+                      "entity noun as verb")
+    if signals and all(
+            s.startswith(_weak_prefixes)
+            for s in signals) and len(clauses) >= 3 \
+            and len(bound_targets) >= max(
+                2, len(clauses) - 1) and _re_sg.search(
+                r"\b(?:because|so|therefore|thus|"
+                r"hence|when|until)\b",
+                headline.lower()):
+        prov = dict(prov)
+        prov["coherence_weak_signals"] = signals[:3]
+        result["new_idea_provenance"] = prov
+        signals = []
     reason = ""
     if signals:
         reason = ("headline clause graph is not "
@@ -25087,6 +25143,60 @@ def _own_headline_audit(mind, task, result):
                 "without a countercondition; asked "
                 "when it would fail, repetition is "
                 "not done")
+    # composition artefact: internal identifiers, arrow
+    # records and pooled-total bookkeeping are machinery
+    # leaking into the headline, not an answer in
+    # English, whatever route produced them
+    if reason is None and prov.get(
+            "kind") != "caller-llm-proposal" and (
+            _re_oh.search(r"\b[a-z]+_[a-z]+\b", low)
+            or "->" in headline
+            or _re_oh.search(
+                r"\bcomputed\s*:", low)):
+        reason = (
+            "own headline is a composition artefact "
+            "(internal identifiers or pooled record), "
+            "not a mechanism or computed answer; "
+            "artefact is a cue, not done")
+    # checkpoint pace template: dividing the stated
+    # period into checkpoints and comparing expected
+    # progress never computes the total/duration asked;
+    # it stands only when a derived value answering the
+    # ask is also stated
+    if reason is None and "checkpoint" in low and \
+            _re_oh.search(
+                r"how long|how much|total|in all|"
+                r"altogether", task_low):
+        # pace numbers (checkpoint size, expected by
+        # then) are derived too and prove nothing; the
+        # ask is answered only by an explicit total /
+        # duration statement carrying a value
+        _total_stated = bool(_re_oh.search(
+            r"\b(?:in total|altogether|in all|"
+            r"total of|takes?|lasts?|needs?)\b[^.]{0,40}"
+            r"\d+(?:\.\d+)?\s*(?:minutes?|hours?|"
+            r"rupees?|metres?|meters?)\b", low)) and \
+            "checkpoint" not in low.split(
+                "total")[0][-40:]
+        if not _total_stated:
+            reason = (
+                "own checkpoint headline recites pace "
+                "without computing the total asked; "
+                "pace template is a cue, not done")
+    # diagnostic supply/demand template on a task that
+    # is not about supply, demand, price or a market:
+    # naming two sides is not the analogy/mechanism
+    # asked, however many task nouns dress it
+    if reason is None and "supply side" in low and \
+            "demand side" in low and not any(
+                w in task_low for w in (
+                    "supply", "demand", "price",
+                    "market", "shortage", "surplus")):
+        reason = (
+            "own headline is a supply/demand "
+            "diagnostic template on a task asking "
+            "for a mechanism or analogy; template "
+            "is a cue, not done")
     # correction bare assertion vs applied ask: asked
     # to plan or total with the corrected value,
     # restating the corrected assertion alone does
@@ -25096,7 +25206,10 @@ def _own_headline_audit(mind, task, result):
             "tier") == "correction" and _re_oh.search(
             r"how much|keep aside|total|and back|"
             r"there and back|round trip|plan|"
-            r"how should|should .* plan|budget",
+            r"how should|should .* plan|budget|"
+            r"when should|what time|leave|arrive|"
+            r"reach|set out|start out|how long|"
+            r"how many|prepare|get ready",
             task_low):
         _applied = bool(_re_oh.search(
             r"\b(keep aside|total|plan|reach|arrive|"
@@ -25125,9 +25238,44 @@ def _own_headline_audit(mind, task, result):
                                 or ""))}
         except Exception:
             pass
+        # a derived clock time (leave at eight five)
+        # is application like a derived total
+        _clock_h = set(_re_oh.findall(
+            r"\b(?:one|two|three|four|five|six|seven|"
+            r"eight|nine|ten|eleven|twelve)\s+"
+            r"(?:o'clock|five|ten|fifteen|twenty|"
+            r"thirty|forty|fifty)\b", low))
+        _clock_t = set(_re_oh.findall(
+            r"\b(?:one|two|three|four|five|six|seven|"
+            r"eight|nine|ten|eleven|twelve)\s+"
+            r"(?:o'clock|five|ten|fifteen|twenty|"
+            r"thirty|forty|fifty)\b", task_low))
+        try:
+            for _corr in mind.store.corrections():
+                _clock_t |= set(_re_oh.findall(
+                    r"\b(?:one|two|three|four|five|six|"
+                    r"seven|eight|nine|ten|eleven|"
+                    r"twelve)\s+(?:o'clock|five|ten|"
+                    r"fifteen|twenty|thirty|forty|"
+                    r"fifty)\b",
+                    str(_corr.get("assertion")
+                        or "").lower()))
+                for _sup in _corr.get(
+                        "superseded") or []:
+                    _clock_t |= set(_re_oh.findall(
+                        r"\b(?:one|two|three|four|five|"
+                        r"six|seven|eight|nine|ten|"
+                        r"eleven|twelve)\s+(?:o'clock|"
+                        r"five|ten|fifteen|twenty|"
+                        r"thirty|forty|fifty)\b",
+                        str(_sup.get("text")
+                            or "").lower()))
+        except Exception:
+            pass
         if not _applied and len(
                 headline.split()) <= 15 and not (
-                _nums_head - _nums_task):
+                _nums_head - _nums_task) and not (
+                _clock_h - _clock_t):
             # a derived total in the headline (130
             # from 65 each way) is application even
             # in few words; bare assertion has none
