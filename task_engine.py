@@ -20289,7 +20289,10 @@ def _enforce_payload_cap_inner(result, cap=15500):
             "calibration", "confidence_ledger",
             "agent", "task", "plan", "feelings",
             "curiosity_question", "llm",
-            "underdetermination"}
+            "underdetermination",
+            # operative feasibility is contract surface;
+            # compaction emptied it on combine tasks
+            "operative"}
 
         def _bound_obj(obj, keep, n, skip=()):
             if isinstance(obj, dict):
@@ -20786,7 +20789,11 @@ def _enforce_payload_cap(result, cap=15500):
         "new_idea_provenance", "hypotheses",
         "low_confidence_reason", "status", "confidence",
         "analogy", "controller", "infeasibility",
-        "underdetermination", "thinking_strategy")
+        "underdetermination", "thinking_strategy",
+        # operative feasibility + developed ideas are
+        # contract surface; compaction emptied them
+        # (round 7 regression on combine tasks)
+        "operative", "idea_development")
         if k in result}
     if isinstance(keep.get("underdetermination"),
                   dict):
@@ -46656,6 +46663,53 @@ def _issue_caller_work(mind, task, result, structure,
         mind.store.set_state(key, record)
     except Exception:
         return None
+    # idea development surface (round 7 regression):
+    # speculative tier-0 fallthrough means the inner
+    # loop may hold no candidates, so developed_ideas
+    # emptied on combine tasks. JagMind directions /
+    # bridge parts are the developed-idea skeleton the
+    # caller is asked to develop -- surface them as
+    # such, thinking-only, never auto-approved.
+    try:
+        _dev = result.get("idea_development") or {}
+        if not _dev.get("developed_ideas"):
+            _ideas = []
+            for _d in (structure.get(
+                    "candidate_directions")
+                    or [])[:2]:
+                _ideas.append({
+                    "candidate_id": _d.get("id"),
+                    "move": _d.get("origin"),
+                    "principle_chain": _d.get(
+                        "principle_chain") or [],
+                    "how_to_achieve": {
+                        "maturity": "idea",
+                        "execution_boundary":
+                            "thinking_only",
+                        "components": [
+                            s.get("slot") for s in
+                            _d.get("slots") or []
+                            if s.get("slot")][:4]},
+                    "unknowns": [{
+                        "slot": s.get("slot")}
+                        for s in _d.get("slots")
+                        or [] if s.get("unbound")][:3],
+                    "critical_evaluation": {
+                        "verdict": "unproven; "
+                                   "caller develops, "
+                                   "JagMind gates"},
+                    "critical_verdict": "unproven",
+                    "execution_boundary":
+                        "thinking_only",
+                    "auto_approved": False,
+                    "maturity": "idea"})
+            if _ideas:
+                result["idea_development"] = {
+                    "developed_ideas": _ideas,
+                    "source": "caller-structure-"
+                              "directions"}
+    except Exception:
+        pass
     public = {
         "work_id": work_id,
         "work_type": work_type,
