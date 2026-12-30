@@ -6632,6 +6632,77 @@ _QUAL_OPERATORS=[
   "needs":("carrier","containing"),"verb":"carry in",
   "sign":"moved to the far side","del":()},
 ]
+# procedural operator library (round11): mechanism
+# classes JagMind holds as procedural knowledge --
+# each closes a difference kind, states what it
+# needs in the setting, and how it breaks. The
+# caller instantiates an operator with domain
+# specifics or rebuts it; naming the class alone
+# is not the mechanism.
+_PROCEDURAL_OPERATORS=[
+ {"name":"visible-record","closes":("accountability","coordination","upkeep"),
+  "needs":"a surface both sides can see and mark",
+  "breaks":"marks can be altered unseen"},
+ {"name":"token-exchange","closes":("accountability",),
+  "needs":"a held token swapped at each handover",
+  "breaks":"tokens are lost or copied"},
+ {"name":"witness-handover","closes":("accountability",),
+  "needs":"a third person present at handover",
+  "breaks":"no witness is present when needed"},
+ {"name":"rotation-cycle","closes":("coordination","upkeep"),
+  "needs":"an ordered list everyone can check",
+  "breaks":"the order is disputed or skipped"},
+ {"name":"time-slot-ledger","closes":("coordination",),
+  "needs":"fixed slots and a visible claim mark",
+  "breaks":"claims are made but not honoured"},
+ {"name":"batch-and-stagger","closes":("coordination","capacity"),
+  "needs":"demand split into timed batches",
+  "breaks":"batches arrive together anyway"},
+ {"name":"priority-lane","closes":("coordination",),
+  "needs":"a stated rule separating urgent from bulk",
+  "breaks":"everything claims to be urgent"},
+ {"name":"roster-match","closes":("matching",),
+  "needs":"a list of both sides and a stated criterion",
+  "breaks":"the criterion does not predict a good match"},
+ {"name":"trial-pairing","closes":("matching",),
+  "needs":"a short first meeting with an exit",
+  "breaks":"pairs cannot leave a bad match"},
+ {"name":"signal-relay","closes":("warning",),
+  "needs":"a chain where each link can perceive the next",
+  "breaks":"one link is absent and the chain stops"},
+ {"name":"buffer-stock","closes":("preservation","temperature","capacity","protection"),
+  "needs":"a reserve held against interruption",
+  "breaks":"the interruption outlasts the reserve"},
+ {"name":"passive-buffer","closes":("temperature","preservation","protection","exposure"),
+  "needs":"thermal mass or insulation around the load",
+  "breaks":"ambient extremes exceed the buffer"},
+ {"name":"sort-by-property","closes":("reuse",),
+  "needs":"a property test anyone can apply at intake",
+  "breaks":"sorted stock has no taker"},
+ {"name":"exchange-pool","closes":("reuse","matching"),
+  "needs":"a shared pool with visible contents",
+  "breaks":"the pool fills with what nobody wants"},
+ {"name":"relay-carry","closes":("access","location"),
+  "needs":"carriers each covering one leg",
+  "breaks":"a leg has no carrier that day"},
+ {"name":"leave-as-found-check","closes":("upkeep",),
+  "needs":"a visible standard and a check at exit",
+  "breaks":"the check is skipped under time pressure"},
+]
+# wall -> mechanism class it eliminates (threat
+# check): the mechanism must not reintroduce the
+# eliminated class under another name
+_WALL_ELIMINATES=[
+ (r"deposit|collateral|security money","collateral"),
+ (r"phone|app|internet|online|computer|software","app-mediated"),
+ (r"money|paid|payment|fee|buy|buying|purchase","paid-service"),
+ (r"electric|generator|power|battery","powered"),
+ (r"attendant|staff|guard|watchman","attended-desk"),
+ (r"chemical|spray|pesticide","chemical-treatment"),
+ (r"queue|waiting in line","first-come-queue"),
+ (r"refrigerat|fridge|freezer","refrigeration"),
+ (r"vehicle|truck|van|transport","vehicle-delivery"),
+]
 _DIFF_CUES=[
  ("moisture",r"\b(?:dry|damp|wet|moisture|rain|soak\w*|"
              r"waterlog\w*)\b","drier"),
@@ -6651,8 +6722,26 @@ _DIFF_CUES=[
   "contained"),
  ("location",r"\b(?:move|carry|transport|bring|take .{0,24}"
              r"to|across|deliver|shift)\b","moved"),
- ("access",r"\b(?:reach|access|get to|cross|enter)\b",
+ ("access",r"\b(?:reach|access|get to|cross|enter|climb\w*|stairs)\b",
   "reachable"),
+ ("accountability",r"\b(?:lend|borrow|credit|return|"
+  r"track|lost|owner|owners|deposit|owe|owes)\b",
+  "accounted for"),
+ ("coordination",r"\b(?:share|shared|sharing|queue|"
+  r"fair|fairly|rota|booking|book|schedule|bunch\w*|"
+  r"urgent|turns?)\b","coordinated"),
+ ("matching",r"\b(?:match|matching|pair|pairing|"
+  r"connect|buddy)\b","matched"),
+ ("warning",r"\b(?:warn|warning|alert|alarm|signal)\b",
+  "warned in time"),
+ ("upkeep",r"\b(?:clean|tidy|maintain|upkeep|dirty)\b",
+  "kept up"),
+ ("reuse",r"\b(?:reuse|reused|scrap|waste|leftover|"
+  r"recycle)\b","reused"),
+ ("preservation",r"\b(?:fresh|spoil\w*|rot\w*|"
+  r"preserve|stale)\b","preserved"),
+ ("capacity",r"\b(?:capacity|overload|overcrowd\w*|"
+  r"too many|not enough)\b","within capacity"),
 ]
 _WALL_DIFFS={"protection":("protection","moisture",
                            "temperature","exposure",

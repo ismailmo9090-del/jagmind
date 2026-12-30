@@ -43146,6 +43146,7 @@ def _caller_structure_enrich(mind, task, result,
         "simulation_result": "computed",
         "decision_seed": "computed",
         "computed_threshold": "computed",
+        "computed_share": "computed",
     }
 
     def _add_part(kind, text, load, prov, roles=None,
@@ -43337,36 +43338,149 @@ def _caller_structure_enrich(mind, task, result,
             task, _led)
     except Exception:
         _bound, _diffs = [], []
+    # adjective-noun resources stated anywhere in
+    # the task ("a thick blanket", "wooden crates")
+    # join the ledger resources: the property class
+    # binding is JagMind store knowledge, the noun
+    # alone binds nothing
+    try:
+        _adj_res = []
+        _low_t = str(task or "").lower()
+        for _cls, _adjs in deep_mind._PROP_CLASSES.items():
+            for _adj in _adjs:
+                for _m in __import__("re").finditer(
+                        r"\b" + _adj
+                        + r"\s+([a-z][a-z-]{2,})\b",
+                        _low_t):
+                    _noun = _m.group(1)
+                    if _noun in ("and", "the", "with",
+                                 "without", "for"):
+                        continue
+                    if not any(r["name"] == _noun
+                               for r in _bound):
+                        _bound.append({
+                            "name": _noun,
+                            "properties": [_adj],
+                            "bound": [{
+                                "name": _adj,
+                                "class": _cls,
+                                "provenance":
+                                    "stated"}]})
+                    else:
+                        for r in _bound:
+                            if r["name"] == _noun and \
+                                    not any(
+                                        b["class"] == _cls
+                                        for b in r.get(
+                                            "bound")
+                                        or []):
+                                r.setdefault(
+                                    "bound", []).append({
+                                    "name": _adj,
+                                    "class": _cls,
+                                    "provenance":
+                                        "stated"})
+    except Exception:
+        pass
     if _bound and _diffs:
+        # difference kinds close only through operator
+        # property classes (round11 fix: kinds were
+        # compared to class names directly, so the
+        # shortlist could never fire)
+        _diff_kinds = [d.get("kind") for d in _diffs
+                       if isinstance(d, dict)]
+        _closing = set()
+        for _op in deep_mind._QUAL_OPERATORS:
+            if set(_op["closes"]) & set(_diff_kinds):
+                _closing.update(
+                    _op.get("needs") or ())
+                _closing.update(
+                    _op.get("needs_all") or ())
         _short = []
         _elim = []
         for _r in _bound:
             _classes = [b["class"] for b in
                         _r.get("bound") or []]
             _hit = [c for c in _classes
-                    if c in _diffs]
+                    if c in _closing]
             if _hit:
                 _short.append(_r["name"] + ":"
                               + ",".join(_hit[:2]))
-            else:
+            elif _classes or _r.get("properties"):
                 _elim.append(_r["name"])
-        if _short:
+        _prov_held = any(
+            b.get("provenance") in ("held", "book")
+            for _r in _bound
+            for b in _r.get("bound") or [])
+        if _short and (_elim or len(_short) >= 2
+                       or _prov_held):
             _add_part(
                 "decision_seed",
                 "shortlist " + "; ".join(_short[:3])
                 + ("; eliminated "
                    + ",".join(_elim[:3])
                    + " (no bound property for "
-                   + ",".join(_diffs[:2]) + ")"
-                   if _elim else ""),
+                   + ",".join(_diff_kinds[:2]) + ")"
+                   if _elim else
+                   " for " + ",".join(
+                       _diff_kinds[:2])),
                 True, "decision:0",
                 roles={"shortlist": _short[:3],
                        "eliminated": _elim[:3],
-                       "differences": _diffs[:3]},
+                       "differences": _diff_kinds[:3]},
                 breaks_if="the mechanism uses an "
                           "eliminated resource "
                           "without rebutting why its "
                           "property binding fails here")
+    # procedural operator decision seed (round11):
+    # JagMind's operator library shortlists mechanism
+    # classes closing the task's difference kinds and
+    # names classes the walls eliminate. Develop a
+    # shortlisted operator with domain specifics, or
+    # rebut its needs/breaks in this setting.
+    try:
+        _op_diffs = [d.get("kind") for d in _diffs
+                     if isinstance(d, dict)]
+        _ops = [op for op in
+                deep_mind._PROCEDURAL_OPERATORS
+                if set(op["closes"]) & set(_op_diffs)]
+        _wall_text = " ".join(
+            w.get("text") or ""
+            for w in (_led.get("walls") or []))
+        _wall_text += " " + " ".join(wall_texts)
+        _eliminated_ops = [
+            cls for pat, cls in
+            deep_mind._WALL_ELIMINATES
+            if __import__("re").search(
+                pat, _wall_text.lower())]
+        if _ops and (_op_diffs or _eliminated_ops):
+            _op_short = [
+                op["name"] + " (needs "
+                + op["needs"] + ")"
+                for op in _ops[:3]]
+            _add_part(
+                "decision_seed",
+                "operators for "
+                + ",".join(_op_diffs[:2]) + ": "
+                + "; ".join(
+                    op["name"] for op in _ops[:3])
+                + ("; eliminated "
+                   + ",".join(_eliminated_ops[:3])
+                   if _eliminated_ops else ""),
+                True, "decision:operators",
+                roles={
+                    "shortlist": _op_short,
+                    "eliminated": _eliminated_ops[:3],
+                    "differences": _op_diffs[:3],
+                    "breaks": {
+                        op["name"]: op["breaks"]
+                        for op in _ops[:3]}},
+                breaks_if="the mechanism uses an "
+                          "eliminated class or a "
+                          "shortlisted operator whose "
+                          "needs are absent here")
+    except Exception:
+        pass
     # computed threshold (round8): bottleneck stage
     # in a stated chain / per-unit ratio with flip
     # point, from stated quantities only.
@@ -43402,6 +43516,178 @@ def _caller_structure_enrich(mind, task, result,
                               "claims throughput "
                               "past the bottleneck "
                               "without widening it")
+    # computed share / rotation + perturbation
+    # simulation (round11): stated quantities only.
+    # Division with remainder, load per unit and the
+    # one-unit-down / demand-doubled outcomes are
+    # JagMind computation the caller cannot read off
+    # the task; the mechanism must allocate the
+    # remainder / survive the failing scenario, or
+    # rebut the arithmetic. Simulated, not measured.
+    _num_words_all = {
+        "one": 1, "two": 2, "three": 3, "four": 4,
+        "five": 5, "six": 6, "seven": 7, "eight": 8,
+        "nine": 9, "ten": 10, "eleven": 11,
+        "twelve": 12, "thirteen": 13, "fourteen": 14,
+        "fifteen": 15, "sixteen": 16, "seventeen": 17,
+        "eighteen": 18, "nineteen": 19, "twenty": 20,
+        "thirty": 30, "forty": 40, "fifty": 50,
+        "sixty": 60, "seventy": 70, "eighty": 80,
+        "ninety": 90}
+    _qty_pairs = []
+    _low_q = str(task or "").lower()
+    _qty_skip = {
+        "per", "each", "every", "more", "other",
+        "time", "times", "way", "ways", "thing",
+        "things", "minute", "minutes", "hour",
+        "hours", "day", "days", "week", "weeks",
+        "month", "months", "year", "years",
+        "second", "seconds", "morning", "evening",
+        "night", "first", "second", "third"}
+    for _m in __import__("re").finditer(
+            r"\b(\d+(?:\.\d+)?)\s+"
+            r"([a-z][a-z-]{2,})\b", _low_q):
+        if _m.group(2) not in _qty_skip:
+            _qty_pairs.append((float(_m.group(1)),
+                               _m.group(2)))
+    for _m in __import__("re").finditer(
+            r"\b((?:twenty|thirty|forty|fifty|sixty|"
+            r"seventy|eighty|ninety)(?:[- ]"
+            r"(?:one|two|three|four|five|six|seven|"
+            r"eight|nine))?|one|two|three|four|five|"
+            r"six|seven|eight|nine|ten|eleven|twelve|"
+            r"thirteen|fourteen|fifteen|sixteen|"
+            r"seventeen|eighteen|nineteen)"
+            r"(?:\s+hundred)?\s+"
+            r"([a-z][a-z-]{2,})\b", _low_q):
+        _words = _m.group(1).replace("-", " ").split()
+        _val = sum(_num_words_all.get(w, 0)
+                   for w in _words)
+        if "hundred" in _m.group(0):
+            _val = max(_val, 1) * 100
+        if _val and _m.group(2) not in _qty_skip \
+                and _m.group(2) not in _num_words_all:
+            _qty_pairs.append((float(_val),
+                               _m.group(2)))
+    # dedupe same noun keep largest stated value
+    _by_noun = {}
+    for _v, _n in _qty_pairs:
+        if _n not in _by_noun or _v > _by_noun[_n]:
+            _by_noun[_n] = _v
+    _qty_pairs = sorted(
+        ((_v, _n) for _n, _v in _by_noun.items()),
+        key=lambda x: -x[0])
+    for _m in __import__("re").finditer(
+            r"\b(class|group|team|queue|line) of "
+            r"(\d+|one|two|three|four|five|six|seven|"
+            r"eight|nine|ten|eleven|twelve|twenty|"
+            r"thirty|forty|fifty|sixty|seventy|"
+            r"eighty|ninety|hundred)\b", _low_q):
+        _gv = (float(_m.group(2))
+               if _m.group(2).isdigit() else
+               float(_num_words_all.get(
+                   _m.group(2), 100
+                   if _m.group(2) == "hundred"
+                   else 0)))
+        if _gv:
+            _by_noun[_m.group(1)] = max(
+                _gv, _by_noun.get(_m.group(1), 0))
+    _qty_pairs = sorted(
+        ((_v, _n) for _n, _v in _by_noun.items()),
+        key=lambda x: -x[0])
+    _share_pair = None
+    if len(_qty_pairs) >= 2:
+        _big_q, _small_q = _qty_pairs[0], _qty_pairs[-1]
+        if _small_q[0] >= 1 and _big_q[0] / max(
+                1.0, _small_q[0]) >= 2:
+            _share_pair = (_big_q, _small_q)
+    if _share_pair:
+        (_bv, _bn), (_sv, _sn) = _share_pair
+        _per = int(_bv // _sv)
+        _rem = int(_bv - _per * _sv)
+        _add_part(
+            "computed_share",
+            "computed share: " + format(_bv, "g")
+            + " " + _bn + " over " + format(_sv, "g")
+            + " " + _sn + " = " + str(_per)
+            + " each"
+            + (", remainder " + str(_rem)
+               + " to allocate" if _rem else
+               ", no remainder")
+            + "; a full rotation is "
+            + str(int(-(-_bv // _sv))) + " rounds",
+            True, "numeric:share",
+            roles={"value": _per, "remainder": _rem,
+                   "serves": _bn, "per": _sn,
+                   "total": _bv, "units": _sv},
+            breaks_if="the mechanism ignores the "
+                      "computed share or leaves the "
+                      "remainder unallocated")
+        # perturbation simulation from the same stated
+        # quantities: one unit down (or demand doubled
+        # for a single unit) is the failing scenario
+        if _sv >= 2:
+            _per_down = int(_bv // (_sv - 1))
+            _sim_text = (
+                "simulated: one " + _sn.rstrip("s")
+                + " down raises the share from "
+                + str(_per) + " to " + str(_per_down)
+                + " " + _bn + " each (simulated, not "
+                  "measured)")
+            _sim_roles = {"value": _per_down,
+                          "failing_scenario":
+                              "one unit down",
+                          "failure_kind": "overload"}
+        else:
+            _sim_text = (
+                "simulated: demand doubled puts "
+                + format(_bv * 2, "g") + " " + _bn
+                + " on the single " + _sn
+                + " (simulated, not measured)")
+            _sim_roles = {"value": _bv * 2,
+                          "failing_scenario":
+                              "demand doubled",
+                          "failure_kind": "overload"}
+        _add_part(
+            "simulation_result", _sim_text,
+            True, "simulation:share",
+            roles=_sim_roles,
+            breaks_if="the mechanism has no answer "
+                      "for the simulated failing "
+                      "scenario")
+    if not _share_pair and _qty_pairs:
+        _rv, _rn = _qty_pairs[0]
+        _share_cues = __import__("re").search(
+            r"\b(share|shared|sharing|queue|rota|"
+            r"rotation|fair|fairly|turn|turns|one at "
+            r"a time|single|one \w+|daily|each)\b",
+            _low_q)
+        if _rv >= 8 and _share_cues:
+            _add_part(
+                "computed_share",
+                "computed rotation: " + format(_rv, "g")
+                + " " + _rn + " one at a time means "
+                "the last waits " + str(int(_rv) - 1)
+                + " turns and a full cycle is "
+                + format(_rv, "g") + " turns",
+                True, "numeric:rotation",
+                roles={"value": int(_rv) - 1,
+                       "serves": _rn, "total": _rv},
+                breaks_if="the mechanism ignores the "
+                          "computed wait or cycle length")
+            _add_part(
+                "simulation_result",
+                "simulated: demand doubled makes the "
+                "last wait " + str(int(_rv) * 2 - 1)
+                + " turns (simulated, not measured)",
+                True, "simulation:rotation",
+                roles={"value": int(_rv) * 2 - 1,
+                       "failing_scenario":
+                           "demand doubled",
+                       "failure_kind": "overload"},
+                breaks_if="the mechanism has no answer "
+                          "for the simulated failing "
+                          "scenario")
     # bridge moves (round 7): recombination structure
     # JagMind derived (shared cycle / route-intake /
     # state-encoding) seeds caller work instead of
@@ -43835,6 +44121,31 @@ def _caller_structure_enrich(mind, task, result,
             (structure.get("mechanism_skeleton")
              or {}).get("ledger") or {}).get(
                  "load_bearing_ids") or []),
+        "seed_strength": (
+            structure.get("mechanism_skeleton")
+            or {}).get("seed_strength"),
+        "load_bearing_by_origin": {
+            _o: sum(
+                1 for _p in (
+                    structure.get(
+                        "mechanism_skeleton")
+                    or {}).get("parts") or []
+                if _p.get("load_bearing")
+                and _p.get("origin") == _o)
+            for _o in ("memory-precedent",
+                       "correction", "computed")
+            if any(
+                _p.get("load_bearing")
+                and _p.get("origin") == _o
+                for _p in (
+                    structure.get(
+                        "mechanism_skeleton")
+                    or {}).get("parts") or [])},
+        "load_bearing_kinds": [
+            _p.get("kind") for _p in (
+                structure.get("mechanism_skeleton")
+                or {}).get("parts") or []
+            if _p.get("load_bearing")],
         "structure_chars": _size(),
     }
     return structure
@@ -45867,6 +46178,44 @@ def _llm_score_candidates(task, structure, links, raw,
                             if _pos >= len(_ptoks):
                                 _is_dev = True
                                 break
+                elif p.get("kind") in (
+                        "computed_share",
+                        "computed_threshold",
+                        "simulation_result",
+                        "decision_seed"):
+                    # computed seed is developed only
+                    # when its distinctive computed
+                    # content (a value not stated in
+                    # the task, the remainder, or an
+                    # eliminated name) is carried in
+                    # the mechanism -- word overlap
+                    # alone is placebo-immune echo
+                    _roles_o = p.get("roles") or {}
+                    _distinct = set()
+                    for _k in ("value", "remainder",
+                               "threshold"):
+                        _v = _roles_o.get(_k)
+                        if isinstance(_v, (int, float)):
+                            _distinct.add(format(
+                                float(_v), "g"))
+                    for _e in _roles_o.get(
+                            "eliminated") or []:
+                        _distinct.add(str(_e))
+                    _task_nums = {
+                        format(float(x), "g")
+                        for x in __import__(
+                            "re").findall(
+                            r"\d+(?:\.\d+)?",
+                            str(task or ""))}
+                    _distinct -= _task_nums
+                    _mech_nums = set(__import__(
+                        "re").findall(
+                        r"\d+(?:\.\d+)?", mech))
+                    _is_dev = bool(
+                        (_distinct & _mech_nums)
+                        or (_distinct & mech_content)
+                        or (not _distinct
+                            and len(_hits) >= 2))
                 else:
                     # relation-sized overlap, or the
                     # part's distinctive (non-task)
@@ -46006,6 +46355,7 @@ def _llm_score_candidates(task, structure, links, raw,
                 "simulation_result": "computed",
                 "decision_seed": "computed",
                 "computed_threshold": "computed",
+                "computed_share": "computed",
                 "derived_constraint": "decomposition",
                 "carrier_binding": "decomposition",
                 "bridge_move": "decomposition",

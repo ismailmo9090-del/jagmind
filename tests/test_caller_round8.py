@@ -22,10 +22,19 @@ def fresh(seeds=()):
 
 
 # decomposition-only seed is labelled, not load-bearing
+# round11: lending now carries a procedural operator
+# decision seed (held), so decomposition-only is
+# checked on a task with no difference/quantity seed
 r = te.think_task_fast(
     fresh(), "caller",
     "Invent a way for a small library to lend "
     "umbrellas without a deposit.")
+sk = r["caller_work"]["structure"]["mechanism_skeleton"]
+assert sk["seed_strength"] == "held-or-computed", sk
+r = te.think_task_fast(
+    fresh(), "caller",
+    "Imagine a garden that changes with the seasons "
+    "and explain the idea.")
 sk = r["caller_work"]["structure"]["mechanism_skeleton"]
 assert sk["seed_strength"] == "decomposition-only", sk
 assert not sk["ledger"]["load_bearing_ids"], sk
